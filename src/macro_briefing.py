@@ -37,10 +37,16 @@ except Exception:
 from src.macro_data import load_macro, load_spy, compute_hf_metrics, rf_monthly
 from src.macro_model import missing_macro_fields
 
-# "gemini-2.0-flash" (what app.py's Tab 8 used to hard-code) is no longer
-# served — Google's API 404s and points at this model instead (confirmed
-# live 2026-09-14). app.py's Tab 8 was updated to match in the same fix.
-GEMINI_MODEL = "gemini-3.6-flash"
+# Vertex AI model for the Gemini path. NOTE: "gemini-3.6-flash" (what the
+# Gemini Developer API pointed at when 2.0-flash was retired, 2026-09-14)
+# is NOT a Vertex AI publisher model in us-central1 — generateContent 404s
+# ("was not found or your project does not have access to it", verified
+# live 2026-12-02 in agentichackathon-506620), which made every Equity
+# Report narrative fall back to rules text. gemini-2.5-flash was verified
+# working with a live generateContent call in the same project/region the
+# same day. app.py's Tab 8 still uses gemini-3.6-flash, but that goes
+# through the Developer API (API key), a different model catalog — leave it.
+GEMINI_MODEL = "gemini-2.5-flash"
 
 # Amazon Nova Pro — Amazon's own foundation model on Bedrock, generally
 # available without the per-model access request some third-party Bedrock

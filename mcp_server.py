@@ -223,7 +223,7 @@ def get_macro_briefing(analysis_type: str = "Full Macro Briefing", custom_questi
     default model for the chosen provider — e.g. 'anthropic.claude-3-5-sonnet-20241022-v2:0'
     or 'meta.llama3-1-70b-instruct-v1:0' for provider='bedrock' (defaults to
     Amazon Nova Pro), or a Gemini model name for provider='gemini' (defaults
-    to gemini-3.6-flash). Bedrock model IDs must be enabled for your AWS
+    to gemini-2.5-flash). Bedrock model IDs must be enabled for your AWS
     account/region in the Bedrock console before use."""
     return generate_briefing(analysis_type=analysis_type, custom_question=custom_question,
                               provider=provider, model_id=model_id or None)

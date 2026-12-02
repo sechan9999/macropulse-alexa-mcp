@@ -51,7 +51,7 @@ def main() -> int:
     parser.add_argument("--bedrock-model", default=None,
                          help="Override the default Bedrock model (amazon.nova-pro-v1:0)")
     parser.add_argument("--gemini-model", default=None,
-                         help="Override the default Gemini model (gemini-3.6-flash)")
+                         help="Override the default Gemini model (gemini-2.5-flash)")
     args = parser.parse_args()
 
     print(f"# Briefing eval — {args.analysis_type}\n")
