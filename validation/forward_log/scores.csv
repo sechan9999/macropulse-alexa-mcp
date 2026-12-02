@@ -1,19 +1,29 @@
-seq,as_of,model_fingerprint,component,key,forecast,outcome,horizon_end,status,primary,late,rating
-0,2026-10-15,7ce94697f203,regime,Risk-On 🟢,-1.47,,,pending,False,False,
-0,2026-10-15,7ce94697f203,expected_return,S&P 500 12m,0.09487129786626368,,,pending,False,False,
-0,2026-10-15,7ce94697f203,backtest_position,2026-11,1.0,,,pending,False,False,
-0,2026-10-15,7ce94697f203,var_95,SPY,-4.52,,,pending,False,False,
-0,2026-10-15,7ce94697f203,var_99,SPY,-6.77,,,pending,False,False,
-0,2026-10-15,7ce94697f203,equity,AAPL,-0.370859,,,pending,False,False,Neutral
-0,2026-10-15,7ce94697f203,equity,AVGO,-0.154747,,,pending,False,False,Underweight
-0,2026-10-15,7ce94697f203,equity,WMT,-0.658613,,,pending,False,False,Neutral
-1,2026-10-30,f5b214a01055,regime,Risk-On 🟢,-1.44,,,pending,,,
-1,2026-10-30,f5b214a01055,expected_return,S&P 500 12m,0.09248873301674145,,,pending,,,
-1,2026-10-30,f5b214a01055,backtest_position,2026-11,1.0,,,pending,,,
-1,2026-10-30,f5b214a01055,var_95,SPY,-5.0,,,pending,,,
-1,2026-10-30,f5b214a01055,var_99,SPY,-7.25,,,pending,,,
-1,2026-10-30,f5b214a01055,equity,AAPL,-0.347736,,,pending,,,Neutral
-1,2026-10-30,f5b214a01055,equity,AVGO,-0.090538,,,pending,,,Underweight
-1,2026-10-30,f5b214a01055,equity,JNJ,0.170132,,,pending,,,Buy
-1,2026-10-30,f5b214a01055,equity,WMT,-0.64627,,,pending,,,Neutral
-1,2026-10-30,f5b214a01055,equity,XOM,2.13485,,,pending,,,Buy
+seq,as_of,model_fingerprint,component,key,forecast,outcome,horizon_end,status,next_return_log,primary,late,strategy_excess_log,exceeded,rating
+0,2026-10-15,7ce94697f203,regime,Risk-On 🟢,-1.47,0.2186133866829059,2026-11-13,scored,-0.023834050508495963,False,False,,,
+0,2026-10-15,7ce94697f203,expected_return,S&P 500 12m,0.09487129786626368,,,pending,,False,False,,,
+0,2026-10-15,7ce94697f203,backtest_position,2026-11,1.0,-0.031539364659720764,2026-11-30,scored,,False,False,-0.03485982453238547,,
+0,2026-10-15,7ce94697f203,var_95,SPY,-4.52,-2.2570885093222914,2026-11-13,scored,,False,False,,False,
+0,2026-10-15,7ce94697f203,var_99,SPY,-6.77,-2.2570885093222914,2026-11-13,scored,,False,False,,False,
+0,2026-10-15,7ce94697f203,equity,AAPL,-0.370859,,,pending,,False,False,,,Neutral
+0,2026-10-15,7ce94697f203,equity,AVGO,-0.154747,,,pending,,False,False,,,Underweight
+0,2026-10-15,7ce94697f203,equity,WMT,-0.658613,,,pending,,False,False,,,Neutral
+1,2026-10-30,f5b214a01055,regime,Risk-On 🟢,-1.44,0.3145109443479244,2026-12-01,scored,-0.02347497809946475,True,False,,,
+1,2026-10-30,f5b214a01055,expected_return,S&P 500 12m,0.09248873301674145,,,pending,,True,False,,,
+1,2026-10-30,f5b214a01055,backtest_position,2026-11,1.0,-0.031539364659720764,2026-11-30,scored,,True,False,-0.034786120038030686,,
+1,2026-10-30,f5b214a01055,var_95,SPY,-5.0,-2.2058412581907105,2026-12-01,scored,,True,False,,False,
+1,2026-10-30,f5b214a01055,var_99,SPY,-7.25,-2.2058412581907105,2026-12-01,scored,,True,False,,False,
+1,2026-10-30,f5b214a01055,equity,AAPL,-0.347736,,,pending,,True,False,,,Neutral
+1,2026-10-30,f5b214a01055,equity,AVGO,-0.090538,,,pending,,True,False,,,Underweight
+1,2026-10-30,f5b214a01055,equity,JNJ,0.170132,,,pending,,True,False,,,Buy
+1,2026-10-30,f5b214a01055,equity,WMT,-0.64627,,,pending,,True,False,,,Neutral
+1,2026-10-30,f5b214a01055,equity,XOM,2.13485,,,pending,,True,False,,,Buy
+2,2026-12-01,37295b630c76,regime,Risk-On 🟢,-1.31,,,pending,,,,,,
+2,2026-12-01,37295b630c76,expected_return,S&P 500 12m,0.0967396965068106,,,pending,,,,,,
+2,2026-12-01,37295b630c76,backtest_position,2027-01,1.0,,,pending,,,,,,
+2,2026-12-01,37295b630c76,var_95,SPY,-6.17,,,pending,,,,,,
+2,2026-12-01,37295b630c76,var_99,SPY,-8.78,,,pending,,,,,,
+2,2026-12-01,37295b630c76,equity,AAPL,-0.545272,,,pending,,,,,,Neutral
+2,2026-12-01,37295b630c76,equity,AVGO,-0.11688,,,pending,,,,,,Sell
+2,2026-12-01,37295b630c76,equity,JNJ,0.102,,,pending,,,,,,Neutral
+2,2026-12-01,37295b630c76,equity,WMT,-0.69522,,,pending,,,,,,Underweight
+2,2026-12-01,37295b630c76,equity,XOM,3.29818,,,pending,,,,,,Overweight
