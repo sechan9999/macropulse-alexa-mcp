@@ -13,8 +13,8 @@
           "Alexa, ask MacroPulse what the macro regime is."
         ],
         "privacyAndCompliance": {
-          "privacyPolicyUrl": "https://ma-76bae7709d4340b3ab4733ba644f11e4.ecs.us-east-1.on.aws/privacy",
-          "termsOfUseUrl": "https://ma-76bae7709d4340b3ab4733ba644f11e4.ecs.us-east-1.on.aws/terms"
+          "privacyPolicyUrl": "https://macropulse-mcp-xbgzluxy3q-uc.a.run.app/privacy",
+          "termsOfUseUrl": "https://macropulse-mcp-xbgzluxy3q-uc.a.run.app/terms"
         }
       }
     }
@@ -41,7 +41,7 @@
         "endpoints": {
           "default": {
             "type": "HTTPS",
-            "uri": "https://ma-76bae7709d4340b3ab4733ba644f11e4.ecs.us-east-1.on.aws/mcp"
+            "uri": "https://macropulse-mcp-xbgzluxy3q-uc.a.run.app/mcp"
           }
         }
       }
