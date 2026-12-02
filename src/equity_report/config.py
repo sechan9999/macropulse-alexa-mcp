@@ -32,4 +32,8 @@ GROWTH_CLIP = (-0.10, 0.50)
 # Public URL of the Streamlit app: report links (?ticker=...) from MCP / Alexa and the Buy Zone scanner.
 APP_URL = os.getenv("MACROPULSE_APP_URL", "https://hf-macro-dashboard.streamlit.app/")
 
-SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "MacroPulse equity-report (set SEC_USER_AGENT=name email)")
+# SEC EDGAR requires a descriptive User-Agent with a contact e-mail; without
+# one it returns 403 (seen live 2026-12-02 on company_tickers.json). The
+# default below is a valid contact UA, so a deploy without the env var set
+# still works; SEC_USER_AGENT overrides it when present.
+SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "MacroPulse/1.0 (hkchun@ohmycodellc.com)")
