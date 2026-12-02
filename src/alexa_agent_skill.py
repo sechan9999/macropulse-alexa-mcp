@@ -30,12 +30,16 @@ from src.alexa_mcp_server import (
     execute_check_nvda_danger_zone,
     execute_scan_quant_signals,
     execute_get_expected_returns,
-    execute_ask_macro_analyst,
     execute_get_equity_report,
     execute_get_morning_brief,
     EquityReportUnsupported,
     MarketDataUnavailable,
 )
+# NOTE (2026-12-02, Alexa removal): the voice analyst (execute_ask_macro_analyst)
+# was removed with the Alexa feature. This module is no longer wired to any
+# endpoint; it is kept importable only so the dashboard's voice tab and the
+# tests can still import it. Unclassified prompts now fall back to the regime
+# tool instead of the retired analyst.
 from src.brokerage_sync import BrokeragePortfolio
 
 
@@ -190,7 +194,7 @@ class AlexaMacroSkill:
                 elif intent == "returns":
                     return "get_expected_returns", args
 
-        return "ask_macro_analyst", {"query": prompt, "is_tv_request": is_tv_request}
+        return "get_macro_regime", {"is_tv_request": is_tv_request}
 
     @classmethod
     def generate_apl_document(
@@ -508,13 +512,16 @@ class AlexaMacroSkill:
             }
 
         else:
-            raw = execute_ask_macro_analyst(args.get("query", prompt))
+            # Unrecognised tool: fall back to the macro regime (the voice
+            # analyst that used to answer here was removed with Alexa).
+            raw = execute_get_macro_regime()
             card = {
-                "title": "Senior Macro Analyst Briefing",
-                "subtitle": "MacroPulse AI Intelligence",
+                "title": f"Market Regime: {raw['regime']}",
+                "subtitle": f"S&P 500 {raw['sp500']:,.0f} · Stress Score {raw['stress_score']}",
                 "badges": [
-                    {"label": "Analysis Type", "value": "Macro Commentary"},
-                    {"label": "Model", "value": "Gemini Copilot"},
+                    {"label": "Regime", "value": raw['regime']},
+                    {"label": "10Y Treasury", "value": f"{raw['treasury_10y_yield']}%"},
+                    {"label": "VIX", "value": f"{raw['vix']}"},
                     {"label": "Desk", "value": "Institutional"}
                 ],
                 "sentiment": "neutral"

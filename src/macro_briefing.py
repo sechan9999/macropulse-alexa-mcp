@@ -65,12 +65,37 @@ ANALYSIS_TYPES = (
 )
 
 
-def _get_gemini_key() -> Optional[str]:
-    return os.environ.get("GEMINI_API_KEY")
+def _get_vertex_config() -> tuple[Optional[str], str]:
+    """Vertex AI project/location for the Gemini provider.
+
+    Project from GCP_PROJECT (or GOOGLE_CLOUD_PROJECT, which Cloud Run sets);
+    location from GCP_LOCATION, defaulting to us-central1. No API key is used:
+    Vertex AI authenticates with the runtime service account, so Gemini usage
+    bills to the project's billing account (the Google for Startups credits).
+    """
+    project = os.environ.get("GCP_PROJECT") or os.environ.get("GOOGLE_CLOUD_PROJECT")
+    location = os.environ.get("GCP_LOCATION", "us-central1")
+    return project, location
 
 
-def _call_gemini(prompt: str, api_key: str, model: Optional[str] = None) -> str:
-    client = genai.Client(api_key=api_key)
+def _call_gemini(prompt: str, model: Optional[str] = None,
+                 project: Optional[str] = None, location: Optional[str] = None) -> str:
+    """Call Gemini through Vertex AI (google-genai SDK, service-account auth).
+
+    No API key is accepted or used: the client is built with vertexai=True
+    and authenticates as the runtime service account. Raises a clear error
+    when no project is configured or Vertex AI is unavailable, so callers
+    can fall back (generate_briefing returns {"error": ...} instead).
+    """
+    cfg_project, cfg_location = _get_vertex_config()
+    project = project or cfg_project
+    location = location or cfg_location
+    if not project:
+        raise RuntimeError(
+            "Vertex AI project is not configured: set the GCP_PROJECT "
+            "(or GOOGLE_CLOUD_PROJECT) environment variable."
+        )
+    client = genai.Client(vertexai=True, project=project, location=location)
     response = client.models.generate_content(
         model=model or GEMINI_MODEL,
         contents=prompt,
@@ -211,7 +236,9 @@ def generate_briefing(analysis_type: str, custom_question: str = "",
     Run the full Tab-8 pipeline headlessly: load data, build context,
     build the prompt, call the chosen LLM provider, return the analysis.
 
-    provider: "gemini" (default, matches the live dashboard's Tab 8 exactly)
+    provider: "gemini" (default, matches the live dashboard's Tab 8 exactly;
+              served by Vertex AI with the runtime service account — no API
+              key; needs GCP_PROJECT/GCP_LOCATION, see _get_vertex_config)
               or "bedrock" (Amazon Bedrock via boto3 — AWS Builder mini
               challenge integration; uses the standard AWS credential chain).
     model_id: optional override for the provider's default model — a Gemini
@@ -253,14 +280,13 @@ def generate_briefing(analysis_type: str, custom_question: str = "",
     else:
         if not _GENAI_OK:
             return {"error": "google-genai package is not installed."}
-        key = api_key or _get_gemini_key()
-        if not key:
-            return {"error": "No Gemini API key configured (set GEMINI_API_KEY)."}
+        # api_key is accepted for backward compatibility but ignored: Gemini
+        # is served by Vertex AI with the service account, never an API key.
         resolved_model = model_id or GEMINI_MODEL
         try:
-            text = _call_gemini(prompt, key, model=resolved_model)
+            text = _call_gemini(prompt, model=resolved_model)
         except Exception as e:
-            return {"error": f"Gemini API error: {e}"}
+            return {"error": f"Gemini (Vertex AI) error: {e}"}
         model_used = resolved_model
 
     return {

@@ -1,13 +1,13 @@
 """
-run_alexa_mcp.py
+run_mcp_server.py
 ─────────────────────────────────────────────────────────────────
-Standalone CLI launcher and verification runner for MacroPulse
-Alexa+ MCP Server with Streamable HTTP Transport.
+Standalone CLI launcher and verification runner for the MacroPulse
+MCP Server with Streamable HTTP Transport.
 
 Usage:
-  python run_alexa_mcp.py              # Launch the MCP server on port 8000
-  python run_alexa_mcp.py --test-tools # Test all 6 quantitative tools locally
-  python run_alexa_mcp.py --port 8080  # Launch on custom port
+  python run_mcp_server.py              # Launch the MCP server on port 8000
+  python run_mcp_server.py --test-tools # Test the quantitative tools locally
+  python run_mcp_server.py --port 8080  # Launch on custom port
 """
 import sys
 try:
@@ -27,12 +27,11 @@ from src.alexa_mcp_server import (
     execute_get_expected_returns,
     execute_simulate_fomc_shock,
 )
-from src.ambient_audio import generate_chime_wav
 
 
 def run_tests():
     print("=========================================================")
-    print("🔍 Testing MacroPulse Alexa+ Quantitative MCP Tools...")
+    print("🔍 Testing MacroPulse Quantitative MCP Tools...")
     print("=========================================================\n")
     
     tools = [
@@ -57,25 +56,16 @@ def run_tests():
         except Exception as e:
             print(f"❌ {name}: FAILED ({e})\n")
 
-    # Verify ambient audio engine
-    try:
-        wav = generate_chime_wav("bollinger_breakout", duration_sec=0.5)
-        assert len(wav) > 44
-        print("✅ 8. Ambient Audio Chime Engine: PASSED (Synthesized WAV successfully)\n")
-        passed += 1
-    except Exception as e:
-        print(f"❌ 8. Ambient Audio Engine: FAILED ({e})\n")
-        
-    total_checks = len(tools) + 1
+    total_checks = len(tools)
     print(f"Summary: {passed}/{total_checks} tools passed successfully.")
     if passed == total_checks:
-        print("🎉 All tools verified for Alexa+ MCP & Fire TV deployment!")
+        print("🎉 All tools verified for MCP & Fire TV deployment!")
     else:
         sys.exit(1)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="MacroPulse Alexa+ MCP Server Launcher")
+    parser = argparse.ArgumentParser(description="MacroPulse MCP Server Launcher")
     parser.add_argument("--host", default="0.0.0.0", help="Host address (default: 0.0.0.0)")
     parser.add_argument("--port", type=int, default=8000, help="Port number (default: 8000)")
     parser.add_argument("--test-tools", action="store_true", help="Run local tests on all tools and exit")
@@ -86,11 +76,10 @@ def main():
         return
 
     print("===================================================================")
-    print("⚡ MacroPulse Alexa+ Model Context Protocol (MCP) Server")
+    print("⚡ MacroPulse Model Context Protocol (MCP) Server")
     print(f"🌐 Streamable HTTP Transport: http://{args.host}:{args.port}/mcp")
     print(f"📡 Server-Sent Events (SSE):   http://{args.host}:{args.port}/sse")
     print(f"🩺 Health Check Endpoint:     http://{args.host}:{args.port}/health")
-    print(f"🎙️ Alexa Query Simulator:     http://{args.host}:{args.port}/alexa/query")
     print("===================================================================\n")
     
     app = build_starlette_app()

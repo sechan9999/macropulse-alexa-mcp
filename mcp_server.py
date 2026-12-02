@@ -2,8 +2,7 @@
 mcp_server.py
 ─────────────────────────────────────────────────────────────────
 Self-hosted MCP server exposing Macro Pulse's analysis engines as
-tools, for the Amazon Developer Hackathon's Alexa+ track ("Build a
-self-hosted MCP server, spec 2025-11-25+, Streamable HTTP").
+tools ("Build a self-hosted MCP server, spec 2025-11-25+, Streamable HTTP").
 
 Every tool here wraps an existing, Streamlit-free function from src/ —
 this file adds no new analysis logic of its own, only the MCP surface.
@@ -14,7 +13,8 @@ Run locally:
     # -> Streamable HTTP endpoint at http://127.0.0.1:8000/mcp
 
 Environment variables (same as the Streamlit app):
-    GEMINI_API_KEY   — required for get_macro_briefing
+    GCP_PROJECT      — required for get_macro_briefing (Gemini via Vertex AI)
+    GCP_LOCATION     — optional, Vertex AI location (default us-central1)
     FRED_API_KEY     — optional, improves credit-spread/yield-curve accuracy
 """
 
@@ -133,9 +133,8 @@ def get_watchlist_scan(tickers: str = "", top_n: int = 5, user_id: str = "") -> 
 
 # ── Personalized watchlists ───────────────────────────────────────────────
 # user_id is a plain caller-supplied string, not a verified identity — see
-# src/firestore_service.py's module docstring for why (Alexa+ hasn't
-# published how it passes account identity to a self-hosted MCP server
-# yet). Ships trust-based; tighten once that's documented.
+# src/firestore_service.py's module docstring for why. Ships trust-based;
+# tighten once client identity is documented.
 
 @mcp.tool()
 def get_my_watchlist(user_id: str) -> dict:
@@ -218,7 +217,7 @@ def get_macro_briefing(analysis_type: str = "Full Macro Briefing", custom_questi
     live dashboard data. analysis_type must be one of: 'Full Macro
     Briefing', 'Regime Deep-Dive', 'Risk Assessment', 'Investment Outlook',
     or 'Custom Question' (pass your question in custom_question).
-    provider is 'gemini' (default, requires GEMINI_API_KEY) or 'bedrock'
+    provider is 'gemini' (default, via Vertex AI — needs GCP_PROJECT) or 'bedrock'
     (Amazon Bedrock, requires AWS credentials configured on the server via
     the standard AWS credential chain). model_id optionally overrides the
     default model for the chosen provider — e.g. 'anthropic.claude-3-5-sonnet-20241022-v2:0'

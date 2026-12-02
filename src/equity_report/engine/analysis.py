@@ -354,17 +354,19 @@ def _drift_note(ctx: dict) -> str:
 
 
 def narrate(report: Report, provider: str = "auto") -> Report:
-    """provider: 'auto' (Gemini if GEMINI_API_KEY, else rules), 'gemini', 'bedrock', or 'rules'."""
+    """provider: 'auto' (Gemini via Vertex AI if GCP_PROJECT is set, else rules),
+    'gemini', 'bedrock', or 'rules'."""
     ctx = report.ctx
     if provider == "auto":
-        provider = "gemini" if os.environ.get("GEMINI_API_KEY") else "rules"
+        provider = "gemini" if (os.environ.get("GCP_PROJECT")
+                                or os.environ.get("GOOGLE_CLOUD_PROJECT")) else "rules"
     if provider in ("gemini", "bedrock"):
         prompt = PROMPT.replace("{context}", json.dumps(ctx, ensure_ascii=False, indent=1))
         try:
             from src import macro_briefing as mb
             if provider == "gemini":
-                text = mb._call_gemini(prompt, os.environ["GEMINI_API_KEY"])
-                method = f"Gemini ({mb.GEMINI_MODEL})"
+                text = mb._call_gemini(prompt)
+                method = f"Gemini via Vertex AI ({mb.GEMINI_MODEL})"
             else:
                 text = mb._call_bedrock(prompt)
                 method = f"Amazon Bedrock ({os.environ.get('BEDROCK_MODEL_ID', mb.BEDROCK_DEFAULT_MODEL)})"
@@ -383,7 +385,7 @@ def report_url(ticker: str) -> str:
 
 
 def compact_summary(report: Report) -> dict:
-    """Small JSON for MCP / Alexa / Fire TV: the headline numbers plus a spoken sentence."""
+    """Small JSON for MCP / Fire TV: the headline numbers plus a spoken sentence."""
     c, v, rb, rg = report.ctx["company"], report.ctx["valuation"], report.ctx["rule_based"], report.ctx["macro_regime"]
     wk = report.ctx["technical"]["Weekly"]
     lv = rb["levels"]

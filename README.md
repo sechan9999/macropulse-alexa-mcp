@@ -1,4 +1,4 @@
-# ⚡ Macro Pulse: Macro Regime Dashboard, Alexa+ MCP Server & Fire TV App
+# ⚡ Macro Pulse: Macro Regime Dashboard, MCP Server & Fire TV App
 
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://hf-macro-dashboard.streamlit.app/)
 [![Google Cloud Run](https://img.shields.io/badge/Google%20Cloud%20Run-Live-4285F4?logo=google-cloud&logoColor=white)](https://macro-pulse-652787573242.us-central1.run.app)
@@ -14,7 +14,7 @@
 **Macro Pulse** is a macro research and education project. One Python quant core classifies the market regime (Risk-On / Neutral / Risk-Off from credit spreads and volatility), forecasts the S&P 500's 12-month return, stress-tests portfolios and builds SEC-filing-based equity reports. It serves three front ends:
 
 * a **14-tab Streamlit dashboard** ([hf-macro-dashboard.streamlit.app](https://hf-macro-dashboard.streamlit.app/));
-* a self-hosted **MCP server for Alexa+** on Amazon ECS (9 tools over Streamable HTTP);
+* a self-hosted **MCP server** on Google Cloud Run (9 tools over Streamable HTTP);
 * a **Fire TV app** (Expo + react-native-tvos) that reads the same AWS endpoint, **live on the [Amazon Appstore](https://www.amazon.com/gp/product/B0HKWHFJSS)**.
 
 **Point-in-time by design.** The regime score and the expected-return model only use data that was available at each date: expanding z-scores, and a 12-month training embargo before each forecast. When FRED or Yahoo data is unavailable, the app and the voice tools say so instead of substituting made-up numbers. CI runs 286 offline tests, including a noise leakage test that fails if the forecast model shows any skill on pure-noise returns. From October 2026 a monthly **forward log** records what the live models say before the outcome is known, under rules fixed in advance in [`docs/validation/preregistration.md`](docs/validation/preregistration.md). The historical validation under those rules is in [`docs/validation/report.md`](docs/validation/report.md): the regime score separates calm from volatile months (significant), while the 12-month return forecast, the default backtest strategy and the DCF ranking show no skill so far, and the 99% VaR under-covers.
@@ -186,28 +186,29 @@ python scripts/daily_signal_alert.py --tickers "NVDA,AAPL,MSFT,SPY,QQQ" --period
 
 ---
 
-## 🎙️ Alexa+ MCP Server (Streamable HTTP)
+## MCP Server (Streamable HTTP)
 
-A self-hosted **Model Context Protocol** server (official Python MCP SDK, stateless Streamable HTTP, spec 2025-11-25) exposes 9 tools to Alexa+. The public deployment runs on **Amazon ECS Express Mode**:
+A self-hosted **Model Context Protocol** server (official Python MCP SDK, stateless Streamable HTTP, spec 2025-11-25) exposes 9 tools to MCP clients. The public deployment runs on **Google Cloud Run** (service `macropulse-mcp`, project `electoral-hub-510410`, `us-central1`):
 
-* **MCP endpoint**: `https://ma-76bae7709d4340b3ab4733ba644f11e4.ecs.us-east-1.on.aws/mcp` (try it with `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*)
+* **MCP endpoint**: `https://<service-hash>-uc.a.run.app/mcp` (try it with `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*)
 * The same service serves `/health`, `/privacy`, `/terms` and the Fire TV app's `/api/*`.
-* Prices and FRED series are served from caches that refresh in the background, so tools answer well within Alexa+'s latency budget. When live data cannot be fetched, a tool returns an error instead of a guess.
+* Prices and FRED series are served from caches that refresh in the background, so tools answer fast. When live data cannot be fetched, a tool returns an error instead of a guess.
 
 ### Run it locally
 ```bash
 pip install -r requirements-mcp.txt
-python run_alexa_mcp.py --port 8000
+python run_mcp_server.py --port 8000
 ```
-Local endpoints: `http://localhost:8000/mcp` (Streamable HTTP), `/sse` and `/messages/` (legacy SSE), `/alexa/skill` (Alexa Skills Kit webhook), `/alexa/query` (voice simulator), `/health`.
+Local endpoints: `http://localhost:8000/mcp` (Streamable HTTP), `/sse` and `/messages/` (legacy SSE), `/health`.
 
 ### Deploy the container
-The MCP server has its own image; build it from **`Dockerfile.mcp`** (the default `Dockerfile` is the Streamlit dashboard):
+The MCP server has its own image; build it from **`Dockerfile.mcp`** (the default `Dockerfile` is the Streamlit dashboard). On Google Cloud, Cloud Run builds it from source:
 ```bash
-docker build -f Dockerfile.mcp -t <account>.dkr.ecr.us-east-1.amazonaws.com/macropulse-alexa-mcp:<tag> .
-docker push <account>.dkr.ecr.us-east-1.amazonaws.com/macropulse-alexa-mcp:<tag>
+gcloud run deploy macropulse-mcp --source . --dockerfile Dockerfile.mcp \
+  --project electoral-hub-510410 --region us-central1 --port 8080 \
+  --allow-unauthenticated --set-env-vars GCP_PROJECT=electoral-hub-510410,GCP_LOCATION=us-central1
 ```
-Set `SEC_USER_AGENT="Your Name you@example.com"` on the service (SEC fair-access policy) and **`FRED_API_KEY`** ([free key](https://fredaccount.stlouisfed.org/apikeys)). FRED's keyless CSV endpoint can hang when called from cloud hosts; without FRED data the regime tools answer "unavailable" rather than guess.
+Set `SEC_USER_AGENT="Your Name you@example.com"` on the service (SEC fair-access policy) and **`FRED_API_KEY`** ([free key](https://fredaccount.stlouisfed.org/apikeys)) as a Secret Manager secret. FRED's keyless CSV endpoint can hang when called from cloud hosts; without FRED data the regime tools answer "unavailable" rather than guess. Gemini is served by Vertex AI with the runtime service account — no API key.
 
 ---
 

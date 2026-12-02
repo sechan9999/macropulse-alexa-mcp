@@ -2683,18 +2683,17 @@ with tab12:
             st.audio(generate_chime_wav("fomc_shock"), format="audio/wav")
 
     # ── Client Connection Instructions ──
-    with st.expander("🔌 How to Connect an External MCP Client (Claude, Cursor, Alexa+ Gateway)"):
+    with st.expander("🔌 How to Connect an External MCP Client (Claude, Cursor)"):
         st.markdown("""
 To run the MacroPulse MCP server standalone on port 8000 and connect external clients:
 
 ```bash
 # Launch the Streamable HTTP & SSE MCP server
-python run_alexa_mcp.py
+python run_mcp_server.py
 ```
 
 **Streamable HTTP Endpoint:** `http://localhost:8000/mcp`  
 **SSE Endpoint:** `http://localhost:8000/sse`  
-**Alexa Skills Kit Webhook:** `http://localhost:8000/alexa/skill`  
 **Health Check:** `http://localhost:8000/health`
 
 **Claude Desktop Configuration (`claude_desktop_config.json`):**

@@ -1,7 +1,7 @@
 """
 src/alexa_mcp_server.py
 ─────────────────────────────────────────────────────────────────
-MacroPulse Model Context Protocol (MCP) Server for Alexa+
+MacroPulse Model Context Protocol (MCP) Server.
 Serves Streamable HTTP (/mcp) and legacy SSE (/sse) and exposes 9 MCP tools:
 
   1. get_macro_regime(): Risk-On/Neutral/Risk-Off regime from a point-in-time stress z-score
@@ -14,16 +14,15 @@ Serves Streamable HTTP (/mcp) and legacy SSE (/sse) and exposes 9 MCP tools:
   7. simulate_fomc_shock(scenario): multi-asset FOMC rate-shock stress test
   8. get_equity_report(ticker): regime-weighted DCF fair value, rating, levels and pattern screen for a
      US 10-K filer (headline numbers only; the Excel/Word/HTML files live in the Streamlit Equity Report tab)
-  9. get_morning_brief(): pre-market brief for an Alexa Routine (S&P close, regime, rates, SPY signal,
+  9. get_morning_brief(): pre-market brief (S&P close, regime, rates, SPY signal,
      latest daily scan leaders)
 
 Market data comes through a TTL cache with background refresh (see the data layer below).
 If live data cannot be fetched the tools raise MarketDataUnavailable; they never answer
-from made-up numbers. ask_macro_analyst() exists for the voice/REST paths only.
+from made-up numbers.
 
 Complies with:
 - MCP Specification (Streamable HTTP)
-- Alexa+ add-on requirements (Streamable HTTP, responses < 500 ms)
 """
 from __future__ import annotations
 
@@ -38,10 +37,8 @@ import html
 import re
 import json
 import logging
-import asyncio
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 from datetime import datetime, date
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -83,13 +80,13 @@ from starlette.routing import Mount
 from starlette.middleware.cors import CORSMiddleware
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
-logger = logging.getLogger("MacroPulse-AlexaMCP")
+logger = logging.getLogger("MacroPulse-MCP")
 
 
 # ══════════════════════════════════════════════════════════════════
 # MARKET DATA LAYER: TTL cache + background refresh, never made-up data
 # ══════════════════════════════════════════════════════════════════
-# Alexa+ wants tool responses in under 500 ms, so a request must never wait on Yahoo.
+# Tool responses should stay fast, so a request must never wait on Yahoo.
 # Price history is fetched once and kept for _CACHE_TTL_SECONDS; after that the cached copy
 # keeps being served while a background thread refreshes it (stale-while-revalidate). If a
 # series cannot be refreshed within _CACHE_MAX_STALE_SECONDS the tools raise
@@ -576,73 +573,9 @@ def execute_get_expected_returns() -> Dict[str, Any]:
     }
 
 
-_LLM_TIMEOUT_SECONDS = 5.0
-_llm_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="llm")
-
-
-def _generate_llm_briefing(query: str, macro_summary: Dict[str, Any], api_key: str) -> str:
-    from google import genai
-    from google.genai import types as genai_types
-
-    prompt = (
-        f"You are a Senior Hedge Fund Macro Strategist for Alexa+. "
-        f"Market Context: Regime={macro_summary['regime']}, S&P={macro_summary['sp500']}, 10Y Yield={macro_summary['treasury_10y_yield']}%, VIX={macro_summary['vix']}. "
-        f"Answer this investor query in 3 concise, punchy sentences optimized for voice readout: '{query}'"
-    )
-    client = genai.Client(api_key=api_key)
-    config = genai_types.GenerateContentConfig(thinking_config=genai_types.ThinkingConfig(thinking_budget=0))
-    res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt, config=config)
-    return (res.text or "").strip()
-
-
-def execute_ask_macro_analyst(query: str) -> Dict[str, Any]:
-    """Analyst commentary for the voice (ASK) and REST paths.
-
-    Deliberately NOT registered as an MCP tool: Alexa+ is itself an LLM that composes answers
-    from the other tools, and a synchronous Gemini call took 10-50 s against a 500 ms budget.
-    Here the LLM call is capped at _LLM_TIMEOUT_SECONDS; on timeout or error the answer is
-    built from the cached quant tools instead.
-    """
-    api_key = os.environ.get("GEMINI_API_KEY")
-    response_text = ""
-
-    if api_key:
-        macro_summary = execute_get_macro_regime()  # raises MarketDataUnavailable rather than guess
-        future = _llm_pool.submit(_generate_llm_briefing, query, macro_summary, api_key)
-        try:
-            response_text = future.result(timeout=_LLM_TIMEOUT_SECONDS)
-        except FuturesTimeout:
-            logger.warning("Gemini briefing exceeded %.1fs; answering from the quant tools", _LLM_TIMEOUT_SECONDS)
-        except Exception as e:
-            logger.warning(f"Gemini generation fallback: {e}")
-
-    if not response_text:
-        q_lower = query.lower()
-        if "regime" in q_lower or "market" in q_lower:
-            reg = execute_get_macro_regime()
-            response_text = reg["alexa_spoken_response"]
-        elif "risk" in q_lower or "var" in q_lower or "drawdown" in q_lower:
-            sim = execute_simulate_portfolio_risk()
-            response_text = sim["alexa_spoken_response"]
-        elif "nvda" in q_lower or "nvidia" in q_lower or "danger" in q_lower:
-            nv = execute_check_nvda_danger_zone()
-            response_text = nv["alexa_spoken_response"]
-        else:
-            response_text = (
-                "I can tell you the market regime, rates and spreads, a Monte Carlo risk simulation, "
-                "the NVDA danger zone, quant signals, or run an FOMC shock test. Which would you like?"
-            )
-
-    return {
-        "status": "success",
-        "query": query,
-        "analyst_briefing": response_text,
-        "alexa_spoken_response": response_text
-    }
-
-
 # ══════════════════════════════════════════════════════════════════
-# MORNING BRIEF: one ~30 s answer for an Alexa Routine ("Alexa, good morning")
+# MORNING BRIEF: one short pre-market brief (S&P close, regime, rates,
+# SPY signal, latest daily scan leaders), built from the other tools
 # ══════════════════════════════════════════════════════════════════
 
 _SIGNALS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "signals")
@@ -901,12 +834,12 @@ def create_mcp_server() -> FastMCP:
     # mcp 1.x takes transport settings on the constructor; mcp 2.x takes them on
     # streamable_http_app()/sse_app() instead (see build_starlette_app).
     # host="0.0.0.0" matters in both: the SDK auto-enables DNS-rebinding protection
-    # (rejecting any non-localhost Host header, e.g. an ALB or domain) for 127.0.0.1.
+    # (rejecting any non-localhost Host header, e.g. a load balancer or domain) for 127.0.0.1.
     v1_settings = {} if _MCP_V2 else {"host": "0.0.0.0", "stateless_http": True}
     server = FastMCP(
-        "MacroPulse-Alexa",
+        "MacroPulse",
         instructions=(
-            "You are MacroPulse, an institutional-grade quantitative strategist and risk desk for Alexa+. "
+            "You are MacroPulse, an institutional-grade quantitative strategist and risk desk. "
             "Use the provided tools to deliver hedge-fund caliber macro intelligence, Monte Carlo simulations, "
             "and volatility breakout alerts directly to investors."
         ),
@@ -937,7 +870,7 @@ def create_mcp_server() -> FastMCP:
     def tool_exp_returns() -> Dict[str, Any]:
         return execute_get_expected_returns()
 
-    @server.tool(name="get_morning_brief", description="Pre-market MacroPulse brief in one short answer (built for an Alexa Routine such as 'Alexa, good morning'): last S&P 500 close and day change, macro regime and stress score, 10Y yield and curve slope, SPY quant signal, and the latest daily scan's top buy/sell names.")
+    @server.tool(name="get_morning_brief", description="Pre-market MacroPulse brief in one short answer: last S&P 500 close and day change, macro regime and stress score, 10Y yield and curve slope, SPY quant signal, and the latest daily scan's top buy/sell names.")
     def tool_morning_brief() -> Dict[str, Any]:
         return execute_get_morning_brief()
 
@@ -967,93 +900,16 @@ async def health_endpoint(request):
     return JSONResponse({
         "status": "healthy",
         "warm": _warm_done.is_set(),
-        "service": "MacroPulse Alexa+ MCP Server",
+        "service": "MacroPulse MCP Server",
         "transports": ["streamable-http", "sse", "rest"],
         "endpoints": {
             "streamable_http": "/mcp",
             "sse": "/sse",
             "messages": "/messages",
-            "alexa_query": "/alexa/query"
         },
         "available_tools": [name for name, _ in _LANDING_TOOLS],   # tests pin this to the registered tools
         "version": "1.0.0"
     })
-
-async def alexa_query_endpoint(request):
-    """Direct REST simulation endpoint for the Alexa+ Web Simulator."""
-    try:
-        body = await request.json()
-        query = body.get("query", "").strip()
-        tool_name = body.get("tool_name")
-        args = body.get("args", {})
-        
-        if tool_name:
-            # Direct tool execution
-            dispatch_map = {
-                "get_macro_regime": lambda: execute_get_macro_regime(),
-                "get_rates_and_spreads": lambda: execute_get_rates_and_spreads(),
-                "simulate_portfolio_risk": lambda: execute_simulate_portfolio_risk(**args),
-                "check_nvda_danger_zone": lambda: execute_check_nvda_danger_zone(),
-                "scan_quant_signals": lambda: execute_scan_quant_signals(**args),
-                "get_expected_returns": lambda: execute_get_expected_returns(),
-                "ask_macro_analyst": lambda: execute_ask_macro_analyst(query=args.get("query", query))
-            }
-            if tool_name in dispatch_map:
-                result = dispatch_map[tool_name]()
-                return JSONResponse({"status": "success", "tool_called": tool_name, "result": result})
-            return JSONResponse({"status": "error", "message": f"Unknown tool {tool_name}"}, status_code=400)
-            
-        # Natural language query routing
-        q = query.lower()
-        if any(w in q for w in ["regime", "market state", "risk-on", "risk-off"]):
-            res = execute_get_macro_regime()
-            selected = "get_macro_regime"
-        elif any(w in q for w in ["rate", "yield", "spread", "10y", "treasury", "curve"]):
-            res = execute_get_rates_and_spreads()
-            selected = "get_rates_and_spreads"
-        elif any(w in q for w in ["var", "risk", "simulation", "monte carlo", "shortfall"]):
-            ticker = "SPY"
-            for t in ["SPY", "QQQ", "NVDA", "AAPL", "MSFT"]:
-                if t.lower() in q:
-                    ticker = t
-                    break
-            res = execute_simulate_portfolio_risk(ticker=ticker)
-            selected = "simulate_portfolio_risk"
-        elif any(w in q for w in ["nvda", "nvidia", "danger", "block trade"]):
-            res = execute_check_nvda_danger_zone()
-            selected = "check_nvda_danger_zone"
-        elif any(w in q for w in ["signal", "breakout", "squeeze", "bollinger"]):
-            res = execute_scan_quant_signals()
-            selected = "scan_quant_signals"
-        elif any(w in q for w in ["expected return", "forecast", "ridge"]):
-            res = execute_get_expected_returns()
-            selected = "get_expected_returns"
-        else:
-            res = execute_ask_macro_analyst(query)
-            selected = "ask_macro_analyst"
-            
-        return JSONResponse({
-            "status": "success",
-            "query": query,
-            "tool_called": selected,
-            "result": res
-        })
-    except MarketDataUnavailable as e:
-        return JSONResponse({"status": "error", "error": "market_data_unavailable", "message": str(e)}, status_code=503)
-    except Exception as e:
-        return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
-
-
-async def alexa_skill_webhook_endpoint(request):
-    """Webhook endpoint for official Amazon Alexa Skills Kit (ASK) requests."""
-    try:
-        from src.alexa_agent_skill import AlexaMacroSkill
-        body = await request.json()
-        resp = AlexaMacroSkill.handle_ask_request(body)
-        return JSONResponse(resp)
-    except Exception as e:
-        logger.error(f"Error handling ASK webhook: {e}")
-        return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
 
 
 _LANDING_TOOLS = [
@@ -1064,7 +920,7 @@ _LANDING_TOOLS = [
     ("scan_quant_signals", "Breakout / squeeze / Bollinger signal scan."),
     ("get_expected_returns", "Static reference estimate of expected returns (labelled as such)."),
     ("simulate_fomc_shock", "Cross-asset PnL and VaR under FOMC rate-shock scenarios."),
-    ("get_morning_brief", "Pre-market brief for an Alexa Routine: S&P close, regime, rates, SPY signal, daily scan leaders."),
+    ("get_morning_brief", "Pre-market brief: S&P close, regime, rates, SPY signal, daily scan leaders."),
     ("get_equity_report", "Regime-weighted DCF fair value, scenarios, rating and levels for a US 10-K filer (SEC EDGAR)."),
 ]
 
@@ -1084,7 +940,7 @@ a{color:var(--accent)} footer{margin-top:28px;color:var(--muted);font-size:.85re
 """
 
 _CONTACT_URL = "https://github.com/sechan9999/macropulse-alexa-mcp/issues"
-_POLICY_UPDATED = "September 24, 2026"
+_POLICY_UPDATED = "December 2, 2026"
 
 
 def _page(title: str, body: str) -> str:
@@ -1101,11 +957,11 @@ def _page(title: str, body: str) -> str:
 
 
 _PRIVACY_BODY = f"""<h1>Privacy Policy</h1>
-<p class="sub">MacroPulse Alexa+ MCP Server &middot; last updated {_POLICY_UPDATED}</p>
+<p class="sub">MacroPulse MCP Server &middot; last updated {_POLICY_UPDATED}</p>
 <h2>What this service is</h2>
 <p>MacroPulse is a read-only information service. It answers questions about market conditions
 (macro regime, rates and spreads, portfolio risk simulations, FOMC scenarios, a pre-market morning brief and
-equity reports on US-listed companies) when an assistant such as Alexa+ calls its tools, and it serves the same
+equity reports on US-listed companies) when an MCP client calls its tools, and it serves the same
 read-only market data to the MacroPulse Fire TV app. It has no user accounts and no sign-in.</p>
 <h2>What we receive</h2>
 <ul>
@@ -1126,8 +982,7 @@ from your request is sent.</li>
 <li>We do not sell your data, use it for advertising, or build profiles of users.</li>
 </ul>
 <h2>Where it runs</h2>
-<p>The service is hosted on Amazon Web Services in the United States (us-east-1). Voice handling by Alexa is
-governed by the Amazon privacy notice; this service only sees the resulting tool request.</p>
+<p>The service is hosted on Google Cloud in the United States (us-central1).</p>
 <h2>Children</h2>
 <p>The service is not directed at children under 13 and does not knowingly collect information from them.</p>
 <h2>Changes and contact</h2>
@@ -1135,7 +990,7 @@ governed by the Amazon privacy notice; this service only sees the resulting tool
 <a href="{_CONTACT_URL}">{_CONTACT_URL}</a>.</p>"""
 
 _TERMS_BODY = f"""<h1>Terms of Use</h1>
-<p class="sub">MacroPulse Alexa+ MCP Server &middot; last updated {_POLICY_UPDATED}</p>
+<p class="sub">MacroPulse MCP Server &middot; last updated {_POLICY_UPDATED}</p>
 <h2>Informational use only</h2>
 <p>The service provides general market information and simulations. It is <strong>not investment, financial,
 tax or legal advice</strong> and is not a recommendation to buy or sell any security. Simulations (for example
@@ -1159,8 +1014,8 @@ inability to use, the service or from decisions made on its output.</p>
 <p>We may update these terms; continued use after an update means you accept them. Questions:
 <a href="{_CONTACT_URL}">{_CONTACT_URL}</a>. See also the <a href="/privacy">Privacy Policy</a>.</p>"""
 
-_LANDING_BODY = """<h1>MacroPulse Alexa+ MCP Server</h1>
-<p class="sub">Live macro-regime, rates, portfolio-risk, FOMC-shock, morning-brief and equity-report tools for voice assistants and MCP clients. <span class="ok">status: ok</span></p>
+_LANDING_BODY = """<h1>MacroPulse MCP Server</h1>
+<p class="sub">Live macro-regime, rates, portfolio-risk, FOMC-shock, morning-brief and equity-report tools for MCP clients. <span class="ok">status: ok</span></p>
 <h2>MCP endpoint (Streamable HTTP)</h2>
 <code class="url">{mcp_url}</code>
 <h2>Tools</h2>
@@ -1178,9 +1033,9 @@ async def root_endpoint(request):
             f"<li><code>{html.escape(n)}</code><span>{html.escape(d)}</span></li>"
             for n, d in _LANDING_TOOLS)
         body = _LANDING_BODY.format(mcp_url=html.escape(base + "/mcp"), tools=tools)
-        return HTMLResponse(_page("MacroPulse Alexa+ MCP Server", body))
+        return HTMLResponse(_page("MacroPulse MCP Server", body))
     return JSONResponse({
-        "service": "MacroPulse Alexa+ MCP Server",
+        "service": "MacroPulse MCP Server",
         "status": "ok",
         "mcp_endpoint": "/mcp",
         "note": "MCP Streamable HTTP is served at /mcp and also at this base URL.",
@@ -1225,11 +1080,11 @@ async def firetv_nvda_endpoint(request):
 
 
 async def privacy_endpoint(request):
-    return HTMLResponse(_page("Privacy Policy - MacroPulse Alexa+ MCP Server", _PRIVACY_BODY))
+    return HTMLResponse(_page("Privacy Policy - MacroPulse MCP Server", _PRIVACY_BODY))
 
 
 async def terms_endpoint(request):
-    return HTMLResponse(_page("Terms of Use - MacroPulse Alexa+ MCP Server", _TERMS_BODY))
+    return HTMLResponse(_page("Terms of Use - MacroPulse MCP Server", _TERMS_BODY))
 
 
 class _RootMcpAlias:
@@ -1259,13 +1114,11 @@ def build_starlette_app(warm_up: bool = True) -> Starlette:
     if warm_up:
         start_background_warmup()
 
-    # The health/Alexa endpoints are registered on the MCP server itself so they live in
+    # The health and page endpoints are registered on the MCP server itself so they live in
     # the SAME Starlette app as /mcp. Mounting the MCP app inside another Starlette app
     # does not run its lifespan, and every /mcp request then fails with
     # "Task group is not initialized. Make sure to use run()".
     fastmcp_server.custom_route("/health", methods=["GET"])(health_endpoint)
-    fastmcp_server.custom_route("/alexa/query", methods=["POST"])(alexa_query_endpoint)
-    fastmcp_server.custom_route("/alexa/skill", methods=["POST"])(alexa_skill_webhook_endpoint)
     fastmcp_server.custom_route("/", methods=["GET"])(root_endpoint)
     fastmcp_server.custom_route("/privacy", methods=["GET"])(privacy_endpoint)
     fastmcp_server.custom_route("/terms", methods=["GET"])(terms_endpoint)
@@ -1276,7 +1129,7 @@ def build_starlette_app(warm_up: bool = True) -> Starlette:
 
     if _MCP_V2:
         # Stateless: every tool is a pure function, so no per-session state is needed and
-        # the server can sit behind a load balancer with several tasks (ECS Fargate/ALB).
+        # the server can sit behind a load balancer with several instances (Cloud Run).
         app = fastmcp_server.streamable_http_app(stateless_http=True, host="0.0.0.0")
         sse_app = fastmcp_server.sse_app(host="0.0.0.0")
     else:
@@ -1292,5 +1145,5 @@ def build_starlette_app(warm_up: bool = True) -> Starlette:
 
 if __name__ == "__main__":
     import uvicorn
-    print("🚀 Starting MacroPulse Alexa+ MCP Server on http://0.0.0.0:8000...")
+    print("🚀 Starting MacroPulse MCP Server on http://0.0.0.0:8000...")
     uvicorn.run(build_starlette_app(), host="0.0.0.0", port=8000)
