@@ -13,11 +13,12 @@ from dataclasses import dataclass
 class DCFAssumptions:
     risk_free: float | None = None      # None -> live 10Y Treasury (^TNX / dashboard dgs10); 4.25% if unavailable
     equity_risk_premium: float = 0.050  # Damodaran-style implied ERP range for the US is ~4-6%
-    beta: float | None = None           # None -> mean of 2y weekly and 5y monthly raw betas vs S&P 500, Blume-adjusted
+    beta: float | None = None           # None -> 2y weekly and 5y monthly raw betas vs S&P 500 weighted 2:5
+    #                                     (window length), Blume-adjusted
     cost_of_debt: float | None = None   # None -> interest expense / debt, clipped to [3%, 10%]
     tax_rate: float = 0.25              # 21% federal + ~4% blended state
     growth_high: float | None = None    # None -> latest year-to-date revenue growth (10-Q vs prior-year 10-Q),
-    #                                     else historical CAGR; clipped to [-10%, 50%]
+    #                                     else latest fiscal-year y/y growth (10-K); clipped to [-10%, 50%]
     terminal_growth: float = 0.025
     projection_years: int = 10
     growth_half_life: float | None = 2.0  # years for excess growth (g - terminal) to halve; None -> linear fade.

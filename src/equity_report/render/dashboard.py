@@ -75,7 +75,7 @@ def _football(ctx) -> go.Figure:
     rows = [("52-week range", v["range_52w"]["low"], v["range_52w"]["high"], None)]
     for m, bd in v["relative_bands"].items():
         rows.append((f"{m} band (10–90th pct)", bd["low"], bd["high"], bd["mid"]))
-    rows.append(("DCF sensitivity (WACC ±1pp, g ±1pp)", v["sensitivity_min"], v["sensitivity_max"], v["dcf_base_per_share"]))
+    rows.append(("DCF sensitivity (WACC ±2pp, g ±1pp)", v["sensitivity_min"], v["sensitivity_max"], v["dcf_base_per_share"]))
     sc = v["scenarios"]
     rows.append(("DCF scenarios (bear–bull)", sc["Bear"]["per_share"], sc["Bull"]["per_share"], v["expected_per_share"]))
     fig = go.Figure()
@@ -222,7 +222,7 @@ def build(rep: Report, *, theme: str | None = None, offline: bool = False) -> st
             ("WACC · terminal g", f"{v['wacc']:.2%}", f"g {v['terminal_growth']:.1%} · β {v['beta']:.2f}"),
             ("Pattern screen (daily)", rep.screen["overall"], f"bull {rep.screen['bull_score']} : bear {rep.screen['bear_score']}"),
             ("Target 1 · 6m touch prob.", _usd(lv["target1"]),
-             f"{(lv['touch_prob_6m']['target1'] or 0):.0%} "
+             f"{(lv['touch_prob_6m']['target1'] or 0):.1%} "
              + (f"(Ridge drift, E[R] {ctx['drift']['stock_expected_return']:+.1%})"
                 if ctx["drift"].get("stock_expected_return") is not None else "(driftless)")),
             ("Stop", _usd(lv["stop"]), _pct(lv["stop"] / price - 1))]
@@ -260,7 +260,7 @@ by year {v['projection_years']}, FCFF margin {v['fcf_margin']:.1%}, terminal val
 <b>Reverse DCF:</b> the price implies year-1 growth {f"{v['implied_growth']:.1%}" if v.get('implied_growth') is not None else 'n/a'}
 or a WACC of {f"{v['implied_wacc']:.2%}" if v.get('implied_wacc') is not None else 'n/a'}.</p>{notes}{issues}</div></div></section>
 {_fomc(val, price)}
-<h2>Free cash flow: actual and projected</h2><div class="card">{_div(_fcf(val), 'fcf')}</div>
+<h2>FCFF (free cash flow to the firm): actual and projected</h2><div class="card">{_div(_fcf(val), 'fcf')}</div>
 <h2>Technical charts</h2><div class="card"><div class="tabs" role="tablist">
 <button role="tab" aria-selected="true" data-t="0">Daily · 6M</button><button role="tab" aria-selected="false" data-t="1">Weekly · 12M</button>
 <button role="tab" aria-selected="false" data-t="2">Monthly · 3Y</button></div>

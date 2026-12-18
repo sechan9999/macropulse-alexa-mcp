@@ -140,7 +140,7 @@ def build(rep: Report, charts: dict[str, bytes]) -> bytes:
         "1.": lambda: D.table(["USD m"] + [f"FY{y}" for y in fin.index], [
             [lab] + [("-" if np.isnan(fin.loc[y, k]) else f"{fin.loc[y, k] / 1e6:,.0f}") for y in fin.index]
             for k, lab in (("revenue", "Revenue"), ("operating_income", "Operating income"), ("net_income", "Net income"),
-                           ("operating_cf", "Cash from operations"), ("capex", "CapEx"), ("fcf", "Free cash flow"))
+                           ("operating_cf", "Cash from operations"), ("capex", "CapEx"), ("fcf", "FCFF (CFO − CapEx + after-tax interest)"))
             if k in fin]),
         "Monthly": lambda: D.image(charts.get("Monthly"), "Monthly, 3 years: candles, moving averages, support/resistance, patterns, MACD, KD"),
         "Weekly": lambda: D.image(charts.get("Weekly"), "Weekly, 12 months"),

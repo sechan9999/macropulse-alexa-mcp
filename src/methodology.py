@@ -478,7 +478,7 @@ $$\Delta P_{\text{FI}} \approx -D_{\text{eff}} \cdot \Delta y + \frac{1}{2} C \c
 * **KPI tiles** — last price, probability-weighted DCF value, base-case DCF, rule-based rating, WACC and the daily pattern screen.
 * **Macro regime overlay** — the dashboard's Risk-On / Neutral / Risk-Off call re-weights the bear/base/bull scenarios and nudges the equity risk premium. The note shows what the value would be with neutral 25/50/25 weights.
 * **Valuation range (football field)** — 52-week range, historical P/E and P/B bands, DCF sensitivity and scenario range against the dotted last-price line.
-* **Sensitivity grid** — value per share for WACC ±1pp × terminal growth ±1pp; blue cells sit above the price, orange below.
+* **Sensitivity grid** — value per share for WACC ±2pp × terminal growth ±1pp; blue cells sit above the price, orange below.
 * **Technical charts** — Monthly (3y), Weekly (12m), Daily (6m) candles with moving averages, support/resistance, pattern markers (▲ bullish / ▼ bearish), MACD and slow stochastic (KD) panels.
 * **FOMC badges (H / D / S / L)** — where each tab-13 FOMC shock lands on the sensitivity grid; the table under the grid gives the exact WACC, g and value per share.
 * **Touch probabilities** — use the drift implied by the Expected Returns tab's Ridge S&P 500 forecast (via CAPM); the driftless value is shown alongside.
@@ -488,6 +488,7 @@ $$\Delta P_{\text{FI}} \approx -D_{\text{eff}} \cdot \Delta y + \frac{1}{2} C \c
 **Free cash flow to the firm and projection** (base = trailing twelve months to the latest 10-Q)
 $$\text{FCFF} = \text{CFO} - \text{CapEx} + \text{interest}\,(1-\tau), \qquad \text{FCF}_t = \text{Revenue}_t \times m$$
 $$\text{TTM} = \text{FY} + \text{YTD}_{\text{this year}} - \text{YTD}_{\text{last year}}, \qquad g_1 = \frac{\text{YTD revenue}}{\text{prior-year YTD revenue}} - 1 \ \ (\text{clipped to } [-10\%, 50\%])$$
+With no 10-Q since the 10-K, $g_1$ is the latest fiscal year's y/y revenue growth (same clip), not a multi-year CAGR.
 $$g_t = g_\infty + (g_1 - g_\infty)\,\frac{\varphi^{t-1} - \varphi^{N-1}}{1 - \varphi^{N-1}}, \qquad \varphi = 0.5^{1/h}$$
 The excess growth over $g_\infty$ halves every $h$ years (default 2; revenue growth mean-reverts fast) and lands on $g_\infty$ in year $N$ (default 10).
 
@@ -504,7 +505,7 @@ $s$ = years from the base period end to the price date; net debt from the same q
 $$\mathbb{E}[V] = \sum_{s\in\{\text{bear},\text{base},\text{bull}\}} p_s(\text{regime})\, V_s$$
 Risk-On 20/50/30 (ERP −0.25pp) · Neutral 25/50/25 · Risk-Off 40/45/15 (ERP +0.50pp).
 
-**Blume-adjusted beta** (mean of the 2y weekly and 5y monthly regressions vs S&P 500): $\beta_{adj} = 0.67\,\beta_{raw} + 0.33$
+**Blume-adjusted beta** (2y weekly and 5y monthly regressions vs S&P 500, weighted by window length): $\beta_{raw} = \tfrac{2}{7}\beta_{wk} + \tfrac{5}{7}\beta_{mo}$, $\beta_{adj} = 0.67\,\beta_{raw} + 0.33$
 
 **Touch-probability drift** (tab-4 Ridge S&P 500 view → CAPM)
 $$\mathbb{E}[R_s] = r_f + \beta\,(\mathbb{E}[R_m]^{\text{Ridge}} - r_f), \qquad \nu = \ln(1+\mathbb{E}[R_s]) - \tfrac{\sigma^2}{2}$$

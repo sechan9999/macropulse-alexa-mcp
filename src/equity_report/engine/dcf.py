@@ -40,7 +40,12 @@ def scenario_growth_delta(g_high: float) -> float:
     """Bear/bull year-1 growth shift: 5pp, or 30% of the base growth when that is larger (a fixed ±5pp
     around 50% growth is far narrower than the real uncertainty), rounded to 0.5pp."""
     return max(0.05, round(0.3 * abs(g_high) / 0.005) * 0.005)
-SENS_STEPS = np.array([-0.01, -0.005, 0.0, 0.005, 0.01])
+SENS_STEPS = np.array([-0.01, -0.005, 0.0, 0.005, 0.01])      # terminal growth steps (g ±1pp)
+SENS_WACC_STEPS = np.array([-0.02, -0.01, 0.0, 0.01, 0.02])  # WACC ±2pp: the scenario cases alone move WACC ±1pp,
+#                                                              and beta uncertainty for high-vol names is wider
+
+
+BETA_W_WEEKLY, BETA_W_MONTHLY = 2 / 7, 5 / 7   # window lengths: 2y weekly, 5y monthly
 
 
 def _reg_beta(stock_close: pd.Series, index_close: pd.Series, rule: str, n: int) -> tuple[float, int, float]:
@@ -56,16 +61,17 @@ def _reg_beta(stock_close: pd.Series, index_close: pd.Series, rule: str, n: int)
 def estimate_beta(stock_close: pd.Series, index_close: pd.Series, years: int = 2) -> dict:
     """Regression beta vs the S&P 500, Blume-adjusted (0.67 x raw + 0.33).
 
-    Raw beta is the mean of the 2-year weekly regression and the 5-year monthly regression (the usual
-    data-vendor definition) when at least 36 months are available; a single 2-year weekly window is noisy
-    for high-volatility stocks (one AI-driven year can push it well above the multi-year value)."""
+    Raw beta blends the 2-year weekly regression and the 5-year monthly regression when at least 36 months
+    are available, weighted by the years each window covers (2 : 5, i.e. 2/7 weekly, 5/7 monthly). An equal
+    mean let one AI-driven year in the short weekly window dominate (AVGO Dec 2026: weekly 2.11 vs monthly
+    1.43); weighting by window length keeps both signals but leans on the longer history."""
     wk, n_w, r2 = _reg_beta(stock_close, index_close, "W-FRI", 52 * years)
     mo, n_m, _ = _reg_beta(stock_close, index_close, "ME", 60)
     if n_w < 26:
         return {"raw": 1.0, "adjusted": 1.0, "n_weeks": n_w, "r2": None, "raw_weekly": None,
                 "raw_monthly": None, "n_months": n_m}
     use_m = n_m >= 36 and np.isfinite(mo)
-    raw = (wk + mo) / 2 if use_m else wk
+    raw = (BETA_W_WEEKLY * wk + BETA_W_MONTHLY * mo) if use_m else wk
     return {"raw": float(raw), "adjusted": float(0.67 * raw + 0.33), "n_weeks": n_w, "r2": r2,
             "raw_weekly": float(wk), "raw_monthly": float(mo) if use_m else None, "n_months": n_m if use_m else 0}
 
@@ -207,6 +213,15 @@ def fomc_overlay(inp: "DCFInputs", fcf_path: np.ndarray, *, risk_free: float, be
     return out
 
 
+def _range_52w(prices: pd.DataFrame) -> dict:
+    """52-week low / high from daily lows and highs (closes if those columns are missing), so it matches the
+    swing high and low of the 1-year Fibonacci levels."""
+    p = prices.iloc[-252:]
+    lo = p["low"] if "low" in p else p["close"]
+    hi = p["high"] if "high" in p else p["close"]
+    return {"low": float(lo.min()), "high": float(hi.max())}
+
+
 def build(bundle: dict, a: DCFAssumptions | None = None, regime: RegimeOverlay | None = None) -> dict:
     a = a or DCFAssumptions()
     ov = regime or make_overlay(None)
@@ -248,7 +263,14 @@ def build(bundle: dict, a: DCFAssumptions | None = None, regime: RegimeOverlay |
         g_high, growth_src = a.growth_high, "user input"
     else:
         if not growth_src:
-            recent_growth, growth_src = cagr, f"{n_yrs}-year historical revenue CAGR"
+            # No 10-Q since the 10-K: use the latest fiscal year's y/y growth, the same "most recent year"
+            # rule as the 10-Q path. A multi-year CAGR averages in years that no longer describe the business
+            # (AVGO FY2026: +66.7% y/y vs a 33.8% 4-year CAGR). The clip below still caps one-off spikes.
+            if len(rev) >= 2 and rev.iloc[-2] > 0:
+                recent_growth = float(rev.iloc[-1] / rev.iloc[-2] - 1)
+                growth_src = f"latest fiscal-year revenue growth, FY{rev.index[-1]} vs FY{rev.index[-2]} (10-K)"
+            else:
+                recent_growth, growth_src = cagr, f"{n_yrs}-year historical revenue CAGR"
         g_high = float(np.clip(recent_growth, *GROWTH_CLIP))
         if not np.isclose(g_high, recent_growth):
             notes.append(f"Year-1 growth clipped to {g_high:.0%} from {recent_growth:.1%} ({growth_src}); "
@@ -298,7 +320,7 @@ def build(bundle: dict, a: DCFAssumptions | None = None, regime: RegimeOverlay |
     if base["tv_share_of_ev"] > 0.8:
         notes.append(f"Terminal value is {base['tv_share_of_ev']:.0%} of EV: highly sensitive to WACC and g.")
 
-    sens = sensitivity(inp, base["fcf"], wacc + SENS_STEPS, a.terminal_growth + SENS_STEPS)
+    sens = sensitivity(inp, base["fcf"], wacc + SENS_WACC_STEPS, a.terminal_growth + SENS_STEPS)
     fomc = fomc_overlay(inp, base["fcf"], risk_free=rf, beta=beta, erp=erp, cost_of_debt=kd, tax_rate=a.tax_rate,
                         weight_equity=w_e, ticker=None if bundle.get("is_synthetic") else bundle.get("ticker"))
 
@@ -362,6 +384,6 @@ def build(bundle: dict, a: DCFAssumptions | None = None, regime: RegimeOverlay |
         "expected_per_share": float(expected), "expected_upside": float(expected / price - 1),
         "scenarios_bracket_price": bool(bracket), "ttm": t12,
         "neutral_weight_expected": float(neutral_expected),
-        "bands": bands, "range_52w": {"low": float(px.iloc[-252:].min()), "high": float(px.iloc[-252:].max())},
+        "bands": bands, "range_52w": _range_52w(bundle["prices"]),
         "sigma_annual": sigma, "history": fin, "debt": debt, "cash": cash, "market_cap": mcap, "notes": notes,
     }

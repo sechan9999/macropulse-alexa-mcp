@@ -24,6 +24,7 @@ from . import patterns as pat
 from .regime import overlay as make_overlay
 
 RATINGS = ("Sell", "Underweight", "Neutral", "Overweight", "Buy")
+SHORT_FLOAT_MIN = 0.03   # short-interest rule applies only at >= 3% of float (or when the level is unknown)
 
 
 def _clean(o):
@@ -100,8 +101,9 @@ def rule_opinion(ctx: dict) -> dict:
         score += fs
         basis.append(f"money flow {fs:+d} (CMF20 {cmf:+.2f})")
     pos = mf.get("positioning") or {}
-    sc_chg = pos.get("short_change_vs_prior_month")
-    if sc_chg is not None and sc_chg > 0.15:
+    sc_chg, sc_lvl = pos.get("short_change_vs_prior_month"), pos.get("short_pct_float")
+    # A +15% m/m jump only matters when short interest is material: +16% on 1.3% of float is noise.
+    if sc_chg is not None and sc_chg > 0.15 and (sc_lvl is None or sc_lvl >= SHORT_FLOAT_MIN):
         score -= 0.5
         basis.append(f"short interest -0.5 ({sc_chg:+.0%} m/m)")
     rating = ("Buy" if score >= 3.5 else "Overweight" if score >= 1.5 else "Sell" if score <= -3.5
@@ -271,7 +273,7 @@ def rule_based_text(ctx: dict) -> str:
           f"ROE {(f['roe'] or 0):.1%}, liabilities/equity {(f['liabilities_to_equity'] or 0):.2f}x"
           + (f", current ratio {f['current_ratio']:.2f}x" if f.get("current_ratio") else "")
           + (f", P/E on last fiscal-year EPS {f['pe_on_last_fy_eps']:.1f}x" if f.get("pe_on_last_fy_eps") else "") + ".",
-          f"Free cash flow to the firm (CFO − CapEx + after-tax interest) was ${f['fcf']:,.0f}M, a {f['fcf_margin']:.1%} "
+          f"FCFF, free cash flow to the firm (CFO − CapEx + after-tax interest), was ${f['fcf']:,.0f}M, a {f['fcf_margin']:.1%} "
           "margin. Revenue path: " + " → ".join(f"{k} ${x:,.0f}M" for k, x in f["history_revenue"].items()) + "."
           + (f" Trailing twelve months to {f['ttm']['period_end']}: revenue ${f['ttm']['revenue']:,.0f}M"
              + (f"; {f['ttm']['ytd_months']}-month year-to-date revenue {_pct(f['ttm']['ytd_revenue_growth'])} y/y"
@@ -331,7 +333,7 @@ def rule_based_text(ctx: dict) -> str:
           "## 6. Verdict", "",
           f"Rule-based rating: **{rb['rating']}** (score {rb['score']:+.1f}) — {rb['basis']}.", "",
           "| Level | Price | vs. current | 6-month touch probability* |", "|---|---|---|---|",
-          *[f"| {nm} | {_usd(lv[k])} | {_pct(lv[k] / c['price'] - 1)} | {(lv['touch_prob_6m'][k] or 0):.0%} |"
+          *[f"| {nm} | {_usd(lv[k])} | {_pct(lv[k] / c['price'] - 1)} | {(lv['touch_prob_6m'][k] or 0):.1%} |"
             for nm, k in (("Stop", "stop"), ("Target 1", "target1"), ("Target 2", "target2"))],
           "", f"Reward/risk to target 1: {(lv['reward_risk'] or 0):.2f}. *{_drift_note(ctx)}", "",
           "## 7. Risks & What to Watch", "",
@@ -347,10 +349,14 @@ def _drift_note(ctx: dict) -> str:
         return (f"Driftless log-normal touch probability at {vol:.0%} annualised volatility — a distance "
                 "yardstick, not a forecast (no market expected-return view was available).")
     dl = ctx["rule_based"]["levels"]["touch_prob_6m_driftless"]
+    nu = dr.get("log_drift") or 0.0
+    drag = (" At this volatility the drag σ²/2 cancels most of the expected return, so drift barely moves the "
+            "probabilities." if abs(nu) < 0.03 else "")
     return (f"Log-normal touch probability at {vol:.0%} annualised volatility with drift from the MacroPulse Ridge "
             f"S&P 500 view: E[R_m] {dr['market_expected_return']:+.1%} (as of {dr['as_of']}) → CAPM E[R] "
-            f"{dr['stock_expected_return']:+.1%}. Driftless for comparison: stop {(dl['stop'] or 0):.0%}, target 1 "
-            f"{(dl['target1'] or 0):.0%}, target 2 {(dl['target2'] or 0):.0%}. A model-conditional estimate, not a forecast.")
+            f"{dr['stock_expected_return']:+.1%} → log-price drift ν = ln(1 + E[R]) − σ²/2 = {nu:+.1%} a year.{drag} "
+            f"Driftless for comparison: stop {(dl['stop'] or 0):.1%}, target 1 {(dl['target1'] or 0):.1%}, target 2 "
+            f"{(dl['target2'] or 0):.1%}. A model-conditional estimate, not a forecast.")
 
 
 def narrate(report: Report, provider: str = "auto") -> Report:
