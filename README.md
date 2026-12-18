@@ -257,23 +257,17 @@ The complete documentation is also compiled in [`docs/methodology.md`](docs/meth
 
 ---
 
-## ☁️ AWS S3 Quant Data Lake
+## ☁️ GCP (GCS) Quant Data Lake
 
-Macro Pulse decouples live presentation from market-data ingestion using an **AWS S3 data lake**. The access pattern is write-whole-table / read-whole-table (no ad-hoc SQL), so each mart is a single Parquet object rather than a warehouse table:
+Macro Pulse decouples live presentation from market-data ingestion using a **Google Cloud Storage data lake** (project `electoral-hub-510410`). The access pattern is write-whole-table / read-whole-table (no ad-hoc SQL), so each mart is a single Parquet object rather than a BigQuery table:
 
-* **Bucket**: your own (set `MACROPULSE_S3_BUCKET`), prefix `macropulse/` (`MACROPULSE_S3_PREFIX`)
-* **Marts** (`src/aws_datalake.py`, written via `boto3` + `pyarrow`):
+* **Bucket**: `macropulse-datalake-510410` (override with `MACROPULSE_GCS_BUCKET`), prefix `macropulse/` (`MACROPULSE_GCS_PREFIX`)
+* **Marts** (`src/gcs_datalake.py`, written via `google-cloud-storage` + `pyarrow`):
   * `macropulse/macro_factors.parquet`: S&P 500, VIX, Treasury yields, credit spreads, and regime z-scores, keyed by `date`.
   * `macropulse/quant_signals.parquet`: ATR%, 20d realized vol, Bollinger bandwidth, squeeze detection, and composite scores across the watchlist.
 
 ### Enabling the data lake
-It is optional: with nothing configured the app runs on live yfinance/local and the sidebar shows **AWS S3: Standby (local/fallback)**. To turn it on, set the bucket and give the app AWS credentials (env vars, a shared profile, or an instance/task role):
-```bash
-export MACROPULSE_S3_BUCKET=your-bucket
-export AWS_REGION=us-east-1
-# AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, or an attached role
-```
-On Streamlit Cloud, put the same values in **App → Settings → Secrets**. Once connected, the marts are written on each live refresh, and **"☁️ Load from S3 Mart (<0.2s)"** reads pre-computed quant signals back instantly.
+It is optional: with no credentials configured the app runs on live yfinance/local and the sidebar shows **GCS: Standby (local/fallback)**. On Cloud Run and locally, Application Default Credentials are picked up automatically. On Streamlit Community Cloud (no ADC), put a service-account key JSON in **App → Settings → Secrets** as `MACROPULSE_GCP_SA_JSON` (a single-line JSON string; the account needs `roles/storage.objectAdmin` on the bucket). Once connected, the marts are written on each live refresh, and **"☁️ Load from GCS Mart (<0.2s)"** reads pre-computed quant signals back instantly.
 
 
 ---

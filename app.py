@@ -93,8 +93,18 @@ except Exception as _e:
                             "JPM","BAC","XOM","CVX","JNJ","UNH","WMT","HD","PG")
     _import_errors["quant_signals"] = str(_e)
 
+# Bridge Streamlit secrets -> env for the GCS data lake (Community Cloud has
+# no ADC; locally/Cloud Run this is a no-op and ADC is used).
 try:
-    from src.aws_datalake import (
+    if not os.environ.get("MACROPULSE_GCP_SA_JSON"):
+        _sa = st.secrets.get("MACROPULSE_GCP_SA_JSON")
+        if _sa:
+            os.environ["MACROPULSE_GCP_SA_JSON"] = _sa if isinstance(_sa, str) else json.dumps(dict(_sa))
+except Exception:
+    pass
+
+try:
+    from src.gcs_datalake import (
         is_datalake_available,
         get_datalake_status,
         load_macro_from_datalake,
@@ -105,7 +115,7 @@ try:
     _DL_OK = is_datalake_available()
 except Exception as _e:
     _DL_OK = False
-    _import_errors["aws_datalake"] = str(_e)
+    _import_errors["gcs_datalake"] = str(_e)
 
 # Personalized watchlists — same Firestore store the Alexa+ MCP server and
 # Fire TV app read/write, now surfaced in the dashboard itself.
@@ -378,7 +388,7 @@ def _load_macro_stored_copy():
                     spread, slope = _try_load_fred_series(bq_df.index.min(), bq_df.index.max())
                     bq_df = attach_credit_and_slope(bq_df, spread, slope)
                 bq_df = add_regime(bq_df)
-                bq_df["_data_source"] = "AWS S3 (stored copy; live download failed)"
+                bq_df["_data_source"] = "GCS (stored copy; live download failed)"
                 return bq_df.dropna(subset=["sp500"])
         except Exception:
             pass
@@ -388,7 +398,7 @@ def _load_macro_stored_copy():
 
 @st.cache_data(ttl=3600, show_spinner="📡 Fetching macro data…")
 def load_macro() -> pd.DataFrame:
-    """Live S&P500, VIX, 10Y yield from yfinance (written to the S3 mart); the stored mart is only a
+    """Live S&P500, VIX, 10Y yield from yfinance (written to the GCS mart); the stored mart is only a
     fallback when the live download fails, so the dashboard never freezes on an old copy."""
     tmap = {"sp500":"^GSPC","vix":"^VIX","dgs10":"^TNX",TBILL_COLUMN:TBILL_TICKER,"gold":"GLD","oil":"USO"}
     frames = {}
@@ -703,18 +713,18 @@ with st.sidebar:
     mc_n   = st.selectbox("Paths", [1000,5000,10000], index=1)
     st.markdown("---")
     if _DL_OK:
-        st.markdown("**☁️ AWS Data Lake (S3)**")
+        st.markdown("**☁️ GCP Data Lake (GCS)**")
         bq_stat = get_datalake_status()
         if bq_stat.get("connected"):
-            st.success(f"**S3**: Connected\n\nBucket: `{bq_stat['bucket']}`")
+            st.success(f"**GCS**: Connected\n\nBucket: `{bq_stat['bucket']}`")
             if bq_stat.get("tables"):
                 st.caption(f"Active Marts: {', '.join(bq_stat['tables'])}")
         else:
-            st.caption("AWS S3: Standby (local/fallback)")
+            st.caption("GCS: Standby (local/fallback)")
         st.markdown("---")
     if st.button("🔄 Reload Data"):
         st.cache_data.clear(); st.rerun()
-    st.markdown("<small style='color:#94a3b8'>Data: yfinance · FRED · AWS S3<br>"
+    st.markdown("<small style='color:#94a3b8'>Data: yfinance · FRED · GCS<br>"
                 f"Source: <a href='{SOURCE_REPO_URL}' target='_blank'>github.com/sechan9999/macropulse-alexa-mcp</a><br>"
                 "© 2026 HF Research</small>",
                 unsafe_allow_html=True)
@@ -2352,7 +2362,7 @@ with tab11:
         with col_btn1:
             run_qs = st.button("⚡ Run Live Quant Scan", type="primary", key="qs_run")
         with col_btn2:
-            load_bq = st.button("☁️ Load from S3 Mart (<0.2s)", key="qs_bq")
+            load_bq = st.button("☁️ Load from GCS Mart (<0.2s)", key="qs_bq")
 
         qs_df = pd.DataFrame()
         if run_qs:
@@ -2377,11 +2387,11 @@ with tab11:
                         "vol_breakout": "Vol Breakout", "reasons": "Reasons",
                         "error_message": "_error"
                     })
-                    st.toast("⚡ Loaded instant quant mart from AWS S3!", icon="☁️")
+                    st.toast("⚡ Loaded instant quant mart from GCS!", icon="☁️")
                 else:
-                    st.warning("AWS S3 quant mart empty. Click '⚡ Run Live Quant Scan' first.")
+                    st.warning("GCS quant mart empty. Click '⚡ Run Live Quant Scan' first.")
             else:
-                st.info("AWS S3 data lake not available in this environment.")
+                st.info("GCS data lake not available in this environment.")
 
 
         if not qs_df.empty:
