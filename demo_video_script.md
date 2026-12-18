@@ -33,7 +33,7 @@ The light ring spins and the real brief plays — let the device audio carry thi
 ## Scene 2 — The live server (0:12–0:35)
 
 **On screen:** Screen recording — MCP Inspector connected to the live endpoint
-`https://ma-76bae7709d4340b3ab4733ba644f11e4.ecs.us-east-1.on.aws/mcp` (Streamable HTTP).
+`https://macropulse-mcp-xbgzluxy3q-uc.a.run.app/mcp` (Streamable HTTP).
 List the tools (nine appear), run `get_morning_brief`, highlight the spoken-response field in the result.
 
 **Narration:**

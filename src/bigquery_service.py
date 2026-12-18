@@ -29,13 +29,65 @@ def is_bigquery_available() -> bool:
     return _BQ_AVAILABLE
 
 
+# Explicit service-account credentials (e.g. Streamlit secrets); None means use ADC.
+_EXPLICIT_CREDENTIALS: Optional[Any] = None
+# Cached result of the one-time Application Default Credentials lookup.
+_ADC_FOUND: Optional[bool] = None
+
+
+def configure_credentials(service_account_info: Optional[Dict[str, Any]]) -> bool:
+    """Use a service-account key (a dict, e.g. from st.secrets) instead of ADC.
+
+    Hosts without a GCP identity (Streamlit Community Cloud) need this; Cloud Run uses its
+    attached service account through ADC and does not call it."""
+    global _EXPLICIT_CREDENTIALS
+    if not _BQ_AVAILABLE or not service_account_info:
+        return False
+    try:
+        from google.oauth2 import service_account
+        _EXPLICIT_CREDENTIALS = service_account.Credentials.from_service_account_info(
+            dict(service_account_info)
+        )
+        return True
+    except Exception as e:
+        print(f"[BigQuery] Invalid service-account credentials: {e}")
+        _EXPLICIT_CREDENTIALS = None
+        return False
+
+
+def has_credentials() -> bool:
+    """True if explicit credentials were configured or ADC can be found (checked once)."""
+    global _ADC_FOUND
+    if not _BQ_AVAILABLE:
+        return False
+    if _EXPLICIT_CREDENTIALS is not None:
+        return True
+    if _ADC_FOUND is None:
+        try:
+            import google.auth
+            google.auth.default()
+            _ADC_FOUND = True
+        except Exception:
+            _ADC_FOUND = False
+    return _ADC_FOUND
+
+
+def is_bigquery_ready() -> bool:
+    """Library installed and credentials present: the gate the dashboard uses before any query,
+    so a host without GCP credentials falls back quietly instead of failing on every call."""
+    return _BQ_AVAILABLE and has_credentials()
+
+
 def get_client(project_id: Optional[str] = None) -> Tuple[Optional[Any], str, bool]:
     """Obtain an authenticated BigQuery client and project ID."""
     if not _BQ_AVAILABLE:
         return None, "", False
     proj = project_id or DEFAULT_GCP_PROJECT
     try:
-        client = bigquery.Client(project=proj)
+        if _EXPLICIT_CREDENTIALS is not None:
+            client = bigquery.Client(project=proj, credentials=_EXPLICIT_CREDENTIALS)
+        else:
+            client = bigquery.Client(project=proj)
         return client, proj, True
     except Exception as e:
         return None, proj, False

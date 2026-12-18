@@ -94,18 +94,27 @@ except Exception as _e:
     _import_errors["quant_signals"] = str(_e)
 
 try:
-    from src.aws_datalake import (
-        is_datalake_available,
-        get_datalake_status,
-        load_macro_from_datalake,
-        save_macro_to_datalake,
-        load_quant_signals_from_datalake,
-        save_quant_signals_to_datalake,
+    from src.bigquery_service import (
+        configure_credentials as _bq_configure_credentials,
+        is_bigquery_ready,
+        get_bq_status,
+        load_macro_from_bigquery,
+        save_macro_to_bigquery,
+        load_quant_signals_from_bigquery,
+        save_quant_signals_to_bigquery,
     )
-    _DL_OK = is_datalake_available()
+    # Streamlit Cloud has no GCP identity: a service-account key in secrets
+    # ([gcp_service_account]) is used when present. Cloud Run uses its own service account (ADC).
+    try:
+        _gcp_sa = st.secrets.get("gcp_service_account")
+    except Exception:
+        _gcp_sa = None
+    if _gcp_sa:
+        _bq_configure_credentials(dict(_gcp_sa))
+    _BQ_OK = is_bigquery_ready()
 except Exception as _e:
-    _DL_OK = False
-    _import_errors["aws_datalake"] = str(_e)
+    _BQ_OK = False
+    _import_errors["bigquery"] = str(_e)
 
 # Personalized watchlists — same Firestore store the Alexa+ MCP server and
 # Fire TV app read/write, now surfaced in the dashboard itself.
@@ -366,11 +375,17 @@ def _try_load_fred_series(start_ts, end_ts):
         state["failed_at"] = _time.time()
         return None, None
 
+@st.cache_data(ttl=600, show_spinner=False)
+def _cached_bq_status() -> dict:
+    """BigQuery connection and table list for the sidebar; cached so each rerun skips the API call."""
+    return get_bq_status()
+
+
 def _load_macro_stored_copy():
     """The last macro mart written by a live refresh, used only when the live download fails."""
-    if _DL_OK:
+    if _BQ_OK:
         try:
-            bq_df = load_macro_from_datalake()
+            bq_df = load_macro_from_bigquery()
             if bq_df is not None and not bq_df.empty and len(bq_df) > 100:
                 # Older marts may hold the 10Y-yield proxy spreads and a full-history regime:
                 # refetch FRED when the stored series are not FRED, then recompute point-in-time.
@@ -378,7 +393,7 @@ def _load_macro_stored_copy():
                     spread, slope = _try_load_fred_series(bq_df.index.min(), bq_df.index.max())
                     bq_df = attach_credit_and_slope(bq_df, spread, slope)
                 bq_df = add_regime(bq_df)
-                bq_df["_data_source"] = "AWS S3 (stored copy; live download failed)"
+                bq_df["_data_source"] = "GCP BigQuery (stored copy; live download failed)"
                 return bq_df.dropna(subset=["sp500"])
         except Exception:
             pass
@@ -388,7 +403,7 @@ def _load_macro_stored_copy():
 
 @st.cache_data(ttl=3600, show_spinner="📡 Fetching macro data…")
 def load_macro() -> pd.DataFrame:
-    """Live S&P500, VIX, 10Y yield from yfinance (written to the S3 mart); the stored mart is only a
+    """Live S&P500, VIX, 10Y yield from yfinance (written to the BigQuery mart); the stored mart is only a
     fallback when the live download fails, so the dashboard never freezes on an old copy."""
     tmap = {"sp500":"^GSPC","vix":"^VIX","dgs10":"^TNX",TBILL_COLUMN:TBILL_TICKER,"gold":"GLD","oil":"USO"}
     frames = {}
@@ -447,9 +462,9 @@ def load_macro() -> pd.DataFrame:
     df = attach_credit_and_slope(df, fred_credit, fred_slope)
     df = add_regime(df)   # point-in-time (expanding) z-scores
     df["_data_source"] = "Live yfinance"
-    if _DL_OK:
+    if _BQ_OK:
         try:
-            save_macro_to_datalake(df)
+            save_macro_to_bigquery(df)
         except Exception:
             pass
     return df.dropna(subset=["sp500"])
@@ -702,19 +717,19 @@ with st.sidebar:
                              help="Consecutive months drawn together; keeps volatility clustering.")
     mc_n   = st.selectbox("Paths", [1000,5000,10000], index=1)
     st.markdown("---")
-    if _DL_OK:
-        st.markdown("**☁️ AWS Data Lake (S3)**")
-        bq_stat = get_datalake_status()
+    if _BQ_OK:
+        st.markdown("**☁️ GCP BigQuery**")
+        bq_stat = _cached_bq_status()
         if bq_stat.get("connected"):
-            st.success(f"**S3**: Connected\n\nBucket: `{bq_stat['bucket']}`")
+            st.success(f"**BigQuery**: Connected\n\nDataset: `{bq_stat['project']}.{bq_stat['dataset']}`")
             if bq_stat.get("tables"):
                 st.caption(f"Active Marts: {', '.join(bq_stat['tables'])}")
         else:
-            st.caption("AWS S3: Standby (local/fallback)")
+            st.caption("GCP BigQuery: Standby (local/fallback)")
         st.markdown("---")
     if st.button("🔄 Reload Data"):
         st.cache_data.clear(); st.rerun()
-    st.markdown("<small style='color:#94a3b8'>Data: yfinance · FRED · AWS S3<br>"
+    st.markdown("<small style='color:#94a3b8'>Data: yfinance · FRED · GCP BigQuery<br>"
                 f"Source: <a href='{SOURCE_REPO_URL}' target='_blank'>github.com/sechan9999/macropulse-alexa-mcp</a><br>"
                 "© 2026 HF Research</small>",
                 unsafe_allow_html=True)
@@ -2352,14 +2367,14 @@ with tab11:
         with col_btn1:
             run_qs = st.button("⚡ Run Live Quant Scan", type="primary", key="qs_run")
         with col_btn2:
-            load_bq = st.button("☁️ Load from S3 Mart (<0.2s)", key="qs_bq")
+            load_bq = st.button("☁️ Load from BigQuery Mart", key="qs_bq")
 
         qs_df = pd.DataFrame()
         if run_qs:
             qs_df = _cached_quant_scan(qs_tickers, qs_period)
-            if _DL_OK and not qs_df.empty:
+            if _BQ_OK and not qs_df.empty:
                 try:
-                    save_quant_signals_to_datalake(qs_df.rename(columns={
+                    save_quant_signals_to_bigquery(qs_df.rename(columns={
                         "Ticker": "ticker", "Price": "price", "Signal": "signal",
                         "Score": "score", "Vol Regime": "vol_regime",
                         "Vol Breakout": "vol_breakout", "Reasons": "reasons",
@@ -2368,8 +2383,8 @@ with tab11:
                 except Exception:
                     pass
         elif load_bq:
-            if _DL_OK:
-                bq_signals = load_quant_signals_from_datalake()
+            if _BQ_OK:
+                bq_signals = load_quant_signals_from_bigquery()
                 if bq_signals is not None and not bq_signals.empty:
                     qs_df = bq_signals.rename(columns={
                         "ticker": "Ticker", "price": "Price", "signal": "Signal",
@@ -2377,11 +2392,11 @@ with tab11:
                         "vol_breakout": "Vol Breakout", "reasons": "Reasons",
                         "error_message": "_error"
                     })
-                    st.toast("⚡ Loaded instant quant mart from AWS S3!", icon="☁️")
+                    st.toast("⚡ Loaded quant mart from BigQuery!", icon="☁️")
                 else:
-                    st.warning("AWS S3 quant mart empty. Click '⚡ Run Live Quant Scan' first.")
+                    st.warning("BigQuery quant mart empty. Click '⚡ Run Live Quant Scan' first.")
             else:
-                st.info("AWS S3 data lake not available in this environment.")
+                st.info("BigQuery not available in this environment.")
 
 
         if not qs_df.empty:

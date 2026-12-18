@@ -3,7 +3,7 @@
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://hf-macro-dashboard.streamlit.app/)
 [![Google Cloud Run](https://img.shields.io/badge/Google%20Cloud%20Run-Live-4285F4?logo=google-cloud&logoColor=white)](https://macro-pulse-652787573242.us-central1.run.app)
 [![Amazon Appstore](https://img.shields.io/badge/Amazon%20Appstore-Fire%20TV%20app%20live-FF9900?logo=amazon&logoColor=white)](https://www.amazon.com/gp/product/B0HKWHFJSS)
-[![AWS S3](https://img.shields.io/badge/AWS%20S3-Data%20Lake-569A31?logo=amazons3&logoColor=white)](https://aws.amazon.com/s3/)
+[![BigQuery](https://img.shields.io/badge/GCP-BigQuery-669DF6?logo=googlebigquery&logoColor=white)](https://cloud.google.com/bigquery)
 [![Tests](https://github.com/sechan9999/macropulse-alexa-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/sechan9999/macropulse-alexa-mcp/actions/workflows/tests.yml)
 [![Daily Quant Signal](https://github.com/sechan9999/macropulse-alexa-mcp/actions/workflows/daily-quant-signal.yml/badge.svg)](https://github.com/sechan9999/macropulse-alexa-mcp/actions/workflows/daily-quant-signal.yml)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
@@ -241,7 +241,7 @@ The complete documentation is also compiled in [`docs/methodology.md`](docs/meth
 
 | Layer | Technology |
 | :--- | :--- |
-| **Cloud Data Lake** | [AWS S3](https://aws.amazon.com/s3/) (Parquet quant marts via boto3 + pyarrow) |
+| **Cloud Data Warehouse** | [GCP BigQuery](https://cloud.google.com/bigquery) (quant marts via google-cloud-bigquery) |
 | **Frontend UI** | [Streamlit](https://streamlit.io/) (Dark financial theme, custom CSS layout) |
 | **Data Visualization** | [Plotly](https://plotly.com/python/) (Interactive charts, dark theme presets) |
 | **Market Data** | [yfinance](https://pypi.org/project/yfinance/) (Live real-time prices & fundamentals) |
@@ -257,23 +257,26 @@ The complete documentation is also compiled in [`docs/methodology.md`](docs/meth
 
 ---
 
-## ☁️ AWS S3 Quant Data Lake
+## ☁️ GCP BigQuery Quant Marts
 
-Macro Pulse decouples live presentation from market-data ingestion using an **AWS S3 data lake**. The access pattern is write-whole-table / read-whole-table (no ad-hoc SQL), so each mart is a single Parquet object rather than a warehouse table:
+Macro Pulse decouples live presentation from market-data ingestion with **BigQuery** marts in the GCP project (`GCP_PROJECT`, default `agentichackathon-506620`), dataset `macropulse`. Each live refresh overwrites the whole table:
 
-* **Bucket**: your own (set `MACROPULSE_S3_BUCKET`), prefix `macropulse/` (`MACROPULSE_S3_PREFIX`)
-* **Marts** (`src/aws_datalake.py`, written via `boto3` + `pyarrow`):
-  * `macropulse/macro_factors.parquet`: S&P 500, VIX, Treasury yields, credit spreads, and regime z-scores, keyed by `date`.
-  * `macropulse/quant_signals.parquet`: ATR%, 20d realized vol, Bollinger bandwidth, squeeze detection, and composite scores across the watchlist.
+* **Tables** (`src/bigquery_service.py`, via `google-cloud-bigquery`):
+  * `macro_factors`: S&P 500, VIX, Treasury yields, credit spreads, and regime z-scores, partitioned by `date`.
+  * `quant_signals`: ATR%, 20d realized vol, Bollinger bandwidth, squeeze detection, and composite scores across the watchlist.
 
-### Enabling the data lake
-It is optional: with nothing configured the app runs on live yfinance/local and the sidebar shows **AWS S3: Standby (local/fallback)**. To turn it on, set the bucket and give the app AWS credentials (env vars, a shared profile, or an instance/task role):
-```bash
-export MACROPULSE_S3_BUCKET=your-bucket
-export AWS_REGION=us-east-1
-# AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, or an attached role
+### Enabling the marts
+It is optional: with no GCP credentials the app runs on live yfinance/local and the sidebar shows **GCP BigQuery: Standby (local/fallback)**. On Cloud Run the attached service account is used (Application Default Credentials); locally, `gcloud auth application-default login` works. On Streamlit Cloud, add a service-account key with BigQuery Data Editor and Job User roles in **App → Settings → Secrets**:
+```toml
+[gcp_service_account]
+type = "service_account"
+project_id = "agentichackathon-506620"
+private_key_id = "..."
+private_key = "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+client_email = "...@agentichackathon-506620.iam.gserviceaccount.com"
+token_uri = "https://oauth2.googleapis.com/token"
 ```
-On Streamlit Cloud, put the same values in **App → Settings → Secrets**. Once connected, the marts are written on each live refresh, and **"☁️ Load from S3 Mart (<0.2s)"** reads pre-computed quant signals back instantly.
+Once connected, the marts are written on each live refresh, and **"☁️ Load from BigQuery Mart"** reads pre-computed quant signals back. `src/aws_datalake.py` (S3) is kept but no longer used by the dashboard.
 
 
 ---
