@@ -69,6 +69,7 @@ except Exception as _e:
 
 from src.macro_model import (
     RISK_ON, NEUTRAL, RISK_OFF, UNAVAILABLE, add_regime, as_of_date, attach_credit_and_slope,
+    attach_live_or_stored_fred, stored_fred_series,
     expected_return_model, is_fred_sourced as _is_fred_sourced, load_fred_credit_and_slope,
     missing_macro_fields,
 )
@@ -402,9 +403,11 @@ def _load_macro_stored_copy():
 
 
 @st.cache_data(ttl=3600, show_spinner="📡 Fetching macro data…")
-def load_macro() -> pd.DataFrame:
-    """Live S&P500, VIX, 10Y yield from yfinance (written to the BigQuery mart); the stored mart is only a
-    fallback when the live download fails, so the dashboard never freezes on an old copy."""
+def _load_macro_prices():
+    """(frame, finished). Live S&P500, VIX, 10Y yield from yfinance with the derived return columns,
+    cached for an hour. FRED and the regime are added afterwards in load_macro(), outside this cache,
+    so a FRED timeout is retried after the 5-minute back-off instead of being frozen for an hour.
+    finished=True means the frame is the stored copy (regime already computed)."""
     tmap = {"sp500":"^GSPC","vix":"^VIX","dgs10":"^TNX",TBILL_COLUMN:TBILL_TICKER,"gold":"GLD","oil":"USO"}
     frames = {}
     for col, tkr in tmap.items():
@@ -435,7 +438,7 @@ def load_macro() -> pd.DataFrame:
         # before the synthetic demo frame.
         stored = _load_macro_stored_copy()
         if stored is not None:
-            return stored
+            return stored, True
         idx = pd.date_range("2010-01-01", periods=180, freq="ME")
         frames["sp500"]  = pd.Series([2000 + i*15.0 for i in range(180)], index=idx)
         frames["vix"]    = pd.Series(20.0, index=idx)
@@ -456,17 +459,58 @@ def load_macro() -> pd.DataFrame:
     if TBILL_COLUMN in df:
         df[TBILL_COLUMN]   = df[TBILL_COLUMN].ffill()
 
-    # Real FRED series only: when FRED is unreachable the columns stay empty and the regime is
-    # reported as unavailable instead of being derived from a made-up spread.
-    fred_credit, fred_slope = _try_load_fred_series(df.index.min(), df.index.max())
-    df = attach_credit_and_slope(df, fred_credit, fred_slope)
+    return df, False
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def _stored_fred_cached(as_of):
+    """The last real FRED credit spread / slope saved in the BigQuery mart (each None if absent)."""
+    if not _BQ_OK:
+        return None, None
+    try:
+        return stored_fred_series(load_macro_from_bigquery(), as_of=as_of)
+    except Exception:
+        return None, None
+
+
+@st.cache_resource
+def _mart_save_state():
+    return {"sig": None}
+
+
+def _save_mart_once(df: pd.DataFrame, live_fred: bool) -> None:
+    """Write the mart once per new price frame, and only when FRED answered live: a frame whose credit
+    spread is missing (or copied from the mart) must not overwrite the last good FRED copy."""
+    if not (_BQ_OK and live_fred):
+        return
+    state = _mart_save_state()
+    sig = (str(df.index[-1]), len(df), float(df["sp500"].iloc[-1]))
+    if state["sig"] == sig:
+        return
+    try:
+        if save_macro_to_bigquery(df) is not False:
+            state["sig"] = sig
+    except Exception:
+        pass
+
+
+def load_macro() -> pd.DataFrame:
+    """Live prices (cached 1 h) + FRED credit spread / slope + point-in-time regime.
+
+    Real FRED series only: when FRED is unreachable the last FRED values saved in the BigQuery mart are
+    used (labelled "stored copy", at most 3 months old); with neither, the columns stay empty and the
+    regime is reported as unavailable instead of being derived from a made-up spread."""
+    base, finished = _load_macro_prices()
+    if finished:
+        return base
+    df = base.copy()
+    live = _try_load_fred_series(df.index.min(), df.index.max())
+    stored = (None, None) if live[0] is not None else _stored_fred_cached(df.index.max())
+    df = attach_live_or_stored_fred(df, live, stored)
     df = add_regime(df)   # point-in-time (expanding) z-scores
     df["_data_source"] = "Live yfinance"
-    if _BQ_OK:
-        try:
-            save_macro_to_bigquery(df)
-        except Exception:
-            pass
+    if not bool(df["_is_demo"].iloc[-1]):
+        _save_mart_once(df, live_fred=live[0] is not None)
     return df.dropna(subset=["sp500"])
 
 

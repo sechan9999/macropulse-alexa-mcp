@@ -25,7 +25,8 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-from src.macro_model import add_regime, attach_credit_and_slope, is_fred_sourced, load_fred_credit_and_slope
+from src.macro_model import (add_regime, attach_credit_and_slope, attach_live_or_stored_fred, is_fred_sourced,
+                             load_fred_credit_and_slope, stored_fred_series)
 from src.portfolio import TBILL_COLUMN, TBILL_TICKER, compute_hf_metrics, rf_monthly  # noqa: F401 (re-export)
 
 try:
@@ -178,13 +179,19 @@ def load_macro() -> pd.DataFrame:
     if TBILL_COLUMN in df:
         df[TBILL_COLUMN] = df[TBILL_COLUMN].ffill()
 
-    fred_credit, fred_slope = _try_load_fred_series(df.index.min(), df.index.max())
-    df = attach_credit_and_slope(df, fred_credit, fred_slope)   # no proxy: NaN when FRED is down
+    live = _try_load_fred_series(df.index.min(), df.index.max())
+    stored = (None, None)
+    if live[0] is None and _BQ_OK:                               # FRED down: last FRED copy in the mart
+        try:
+            stored = stored_fred_series(load_macro_from_bigquery(), as_of=df.index.max())
+        except Exception:
+            stored = (None, None)
+    df = attach_live_or_stored_fred(df, live, stored)            # no proxy: NaN when neither exists
     df = add_regime(df)                                          # point-in-time (expanding) z-scores
     df["_data_source"] = "Live yfinance"
-    if _BQ_OK:
-        try:
-            save_macro_to_bigquery(df)
+    if _BQ_OK and live[0] is not None and not bool(df["_is_demo"].iloc[-1]):
+        try:                                                     # never overwrite the mart with a
+            save_macro_to_bigquery(df)                           # frame that has no live FRED data
         except Exception:
             pass
     return df.dropna(subset=["sp500"])

@@ -155,6 +155,43 @@ def attach_credit_and_slope(df: pd.DataFrame, spread: Optional[pd.Series], slope
     return out
 
 
+def stored_fred_series(stored: Optional[pd.DataFrame], as_of=None, max_age_months: int = 3
+                       ) -> Tuple[Optional[pd.Series], Optional[pd.Series]]:
+    """(BAA-AAA %, T10Y2Y %) from the rows of a stored mart that really came from FRED.
+
+    Used only when the live FRED request fails, so a timeout does not wipe out the regime. A series
+    whose last FRED value is more than ``max_age_months`` before ``as_of`` is treated as missing, so an
+    old copy is never carried forward for long."""
+    out = []
+    for col, src in (("credit_spread", "_credit_source"), ("yc_slope", "_slope_source")):
+        if stored is None or col not in stored.columns or src not in stored.columns:
+            out.append(None)
+            continue
+        ok = stored[src].astype(str).str.startswith("FRED") & stored[col].notna()
+        s = pd.to_numeric(stored.loc[ok, col], errors="coerce").dropna() * 100.0   # mart holds decimals
+        if s.empty or (as_of is not None and
+                       s.index[-1] < pd.Timestamp(as_of) - pd.DateOffset(months=max_age_months)):
+            out.append(None)
+            continue
+        out.append(s)
+    return out[0], out[1]
+
+
+def attach_live_or_stored_fred(df: pd.DataFrame, live: Tuple[Optional[pd.Series], Optional[pd.Series]],
+                               stored: Tuple[Optional[pd.Series], Optional[pd.Series]] = (None, None)
+                               ) -> pd.DataFrame:
+    """attach_credit_and_slope with the live FRED series, falling back per series to the last FRED
+    values saved in the stored mart. Fallback rows are labelled "... (stored copy)"."""
+    (spread, slope), (st_spread, st_slope) = live, stored
+    out = attach_credit_and_slope(df, spread if spread is not None else st_spread,
+                                  slope if slope is not None else st_slope)
+    if spread is None and st_spread is not None:
+        out["_credit_source"] = "FRED:BAA-AAA (stored copy)"
+    if slope is None and st_slope is not None:
+        out["_slope_source"] = "FRED:T10Y2Y (stored copy)"
+    return out
+
+
 def is_fred_sourced(df: pd.DataFrame, source_col: str) -> bool:
     """True when the latest row's credit/slope column came from FRED (not a proxy or missing)."""
     return source_col in df.columns and str(df[source_col].iloc[-1]).startswith("FRED")
