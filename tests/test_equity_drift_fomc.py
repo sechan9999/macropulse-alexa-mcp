@@ -145,7 +145,8 @@ class TestFomcOverlay(unittest.TestCase):
         for (i, j), v in cells.items():
             for t in v:
                 x = next(o for o in self.val["fomc_overlay"] if dashboard.FOMC_TAGS[o["scenario"]] == t)
-                self.assertLessEqual(abs(self.val["sensitivity"].index[i] - x["wacc"]), 0.0025 + 1e-9)
+                half = float(np.min(np.diff(np.array(self.val["sensitivity"].index, float)))) / 2
+                self.assertLessEqual(abs(self.val["sensitivity"].index[i] - x["wacc"]), half + 1e-9)
 
 
 class TestSlimImport(unittest.TestCase):

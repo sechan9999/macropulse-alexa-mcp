@@ -208,7 +208,7 @@ class TestBeta(unittest.TestCase):
         stock = synthetic.price_frame(n=1300, market=mkt, beta=1.4, seed=8)
         b = dcf.estimate_beta(stock["Close"], idx["Close"])
         self.assertGreaterEqual(b["n_months"], 36)
-        self.assertAlmostEqual(b["raw"], (b["raw_weekly"] + b["raw_monthly"]) / 2)
+        self.assertAlmostEqual(b["raw"], (2 * b["raw_weekly"] + 5 * b["raw_monthly"]) / 7)
         self.assertAlmostEqual(b["adjusted"], 0.67 * b["raw"] + 0.33)
 
     def test_short_history_uses_weekly_only(self):

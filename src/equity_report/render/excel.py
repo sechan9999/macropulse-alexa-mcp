@@ -171,8 +171,8 @@ def build(rep: Report, chart_png: bytes | None = None) -> bytes:
     _title(wa, "Assumptions — edit the yellow cells", "Blue = input · Green = link · Black = formula")
     _hdr(wa, 4, ["Item", "Value", "Basis / note"])
     be = A["beta_est"]
-    beta_note = (f"mean of {be['n_weeks']}w weekly (raw {be['raw_weekly']:.2f}) and {be['n_months']}m monthly "
-                 f"(raw {be['raw_monthly']:.2f}) regressions vs S&P 500, Blume-adjusted"
+    beta_note = (f"{be['n_weeks']}w weekly (raw {be['raw_weekly']:.2f}) and {be['n_months']}m monthly "
+                 f"(raw {be['raw_monthly']:.2f}) regressions vs S&P 500 weighted 2:5 by window length, Blume-adjusted"
                  if be.get("raw_monthly") is not None else
                  f"{be['n_weeks']}w weekly regression vs S&P 500, raw {be['raw']:.2f}, Blume-adjusted")
     inp = val["inputs"]
@@ -278,13 +278,14 @@ def build(rep: Report, chart_png: bytes | None = None) -> bytes:
     ws = wb.create_sheet("Sensitivity")
     _title(ws, "Sensitivity — value per share ($): WACC (rows) x terminal growth (columns)",
            "FCF path fixed from the DCF sheet; only the discount rate and terminal growth change")
-    steps = [-0.01, -0.005, 0, 0.005, 0.01]
+    steps = [-0.01, -0.005, 0, 0.005, 0.01]          # terminal growth (columns), = dcf.SENS_STEPS
+    w_steps = [-0.02, -0.01, 0, 0.01, 0.02]          # WACC (rows), = dcf.SENS_WACC_STEPS
     ws["A4"], ws["A4"].font, ws["A4"].fill = "WACC \\ g", _f(WHITE, True), HDR
     for j, s in enumerate(steps):
         c = ws.cell(row=4, column=2 + j, value=f"=Assumptions!$B$28+({s})")
         c.font, c.number_format, c.fill = _f(WHITE, True), F_PCT, HDR
     rf_, rt_ = f"DCF!${cols[0]}$8:${lc}$8", f"DCF!${cols[0]}$11:${lc}$11"
-    for i, s in enumerate(steps):
+    for i, s in enumerate(w_steps):
         r = 5 + i
         c = ws.cell(row=r, column=1, value=f"=Assumptions!$B$25+({s})")
         c.font, c.number_format = _f(bold=True), F_PCT
@@ -454,7 +455,7 @@ def build(rep: Report, chart_png: bytes | None = None) -> bytes:
             ("WACC", "=Assumptions!B25", F_PCT, GREEN, ""),
             ("Terminal growth", "=Assumptions!B28", F_PCT, GREEN, ""),
             ("Sensitivity range ($)", '=TEXT(MIN(Sensitivity!B5:F9),"$#,##0.00")&" - "&TEXT(MAX(Sensitivity!B5:F9),"$#,##0.00")',
-             None, GREEN, "WACC ±1pp x g ±1pp"),
+             None, GREEN, "WACC ±2pp x g ±1pp"),
             ("Market-implied year-1 growth", "=Assumptions!B37", F_PCT, GREEN,
              f"reverse DCF; model uses {A['growth_high_used']:.1%}"),
             ("Market-implied WACC", "=Assumptions!B38", F_PCT, GREEN, f"reverse DCF; model uses {A['wacc']:.2%}"),
