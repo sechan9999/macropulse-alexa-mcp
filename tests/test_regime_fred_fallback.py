@@ -12,7 +12,8 @@ import numpy as np
 import pandas as pd
 
 from src import macro_data
-from src.macro_model import UNAVAILABLE, add_regime, attach_live_or_stored_fred, stored_fred_series
+from src.macro_model import (UNAVAILABLE, add_regime, attach_live_or_stored_fred, find_fred_key,
+                             stored_fred_series)
 from tests._macro_fakes import fake_fred
 from tests.test_macro_live_first import _daily
 
@@ -88,6 +89,27 @@ class TestMacroDataFredDown(unittest.TestCase):
         df, saver = self._run(fake_fred())
         self.assertEqual(df["_credit_source"].iloc[-1], "FRED:BAA-AAA")
         saver.assert_called_once()
+
+
+class TestFindFredKey(unittest.TestCase):
+    def test_top_level(self):
+        self.assertEqual(find_fred_key({"FRED_API_KEY": "k1"}, environ={}), ("k1", "secrets (top level)"))
+
+    def test_lower_case_name(self):
+        self.assertEqual(find_fred_key({"fred_api_key": "k1"}, environ={})[0], "k1")
+
+    def test_key_written_below_a_table_header(self):
+        # FRED_API_KEY placed after [gcp_service_account] in TOML belongs to that table
+        secrets = {"gcp_service_account": {"type": "service_account", "FRED_API_KEY": "k2"}}
+        key, where = find_fred_key(secrets, environ={})
+        self.assertEqual(key, "k2")
+        self.assertEqual(where, "secrets [gcp_service_account] section")
+        self.assertNotIn("k2", where)
+
+    def test_environment_then_none(self):
+        self.assertEqual(find_fred_key({}, environ={"FRED_API_KEY": "k3"}), ("k3", "environment"))
+        self.assertEqual(find_fred_key({"FRED_API_KEY": "  "}, environ={}), (None, "not found"))
+        self.assertEqual(find_fred_key(None, environ={}), (None, "not found"))
 
 
 if __name__ == "__main__":

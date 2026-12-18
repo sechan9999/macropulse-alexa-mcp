@@ -69,7 +69,7 @@ except Exception as _e:
 
 from src.macro_model import (
     RISK_ON, NEUTRAL, RISK_OFF, UNAVAILABLE, add_regime, as_of_date, attach_credit_and_slope,
-    attach_live_or_stored_fred, stored_fred_series,
+    attach_live_or_stored_fred, find_fred_key, stored_fred_series,
     expected_return_model, is_fred_sourced as _is_fred_sourced, load_fred_credit_and_slope,
     missing_macro_fields,
 )
@@ -140,12 +140,30 @@ except Exception as _e:
     _import_errors["bedrock"] = str(_e)
 
 # ── Secrets ──────────────────────────────────────────────────────────
-def _get_fred_key():
+@st.cache_resource
+def _fred_key_lookup():
+    """FRED_API_KEY from secrets (top level or inside a [section]) or the environment, found once.
+
+    Logs only where the key was found, never the key. When found in secrets it is also exported to
+    os.environ, because the Alexa+ tab's engine (src/alexa_mcp_server.py) and src/macro_data.py read
+    only the environment."""
     try:
-        key = st.secrets.get("FRED_API_KEY")
+        secrets = st.secrets
+        secrets.keys()                      # forces the secrets file to load (raises if there is none)
     except Exception:
-        key = None
-    return key or os.environ.get("FRED_API_KEY")
+        secrets = None
+    key, where = find_fred_key(secrets)
+    print(f"[FRED] API key: {where}", flush=True)
+    if key and not os.environ.get("FRED_API_KEY"):
+        os.environ["FRED_API_KEY"] = key
+    return key
+
+
+def _get_fred_key():
+    return _fred_key_lookup()
+
+
+_fred_key_lookup()   # export to os.environ before any FRED fetch, including the Alexa+ engine
 
 # ── Page config ───────────────────────────────────────────────────────
 SOURCE_REPO_URL = "https://github.com/sechan9999/macropulse-alexa-mcp"   # source of truth (this deploy is a mirror)

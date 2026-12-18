@@ -112,6 +112,41 @@ def fred_series(series_id: str, start, end=None, api_key: Optional[str] = None) 
     return s[s.index <= pd.Timestamp(end)] if end is not None else s
 
 
+def find_fred_key(secrets=None, environ=None) -> Tuple[Optional[str], str]:
+    """(key, where it was found) for FRED_API_KEY. ``where`` never contains the key itself.
+
+    Looks at the top level of the secrets mapping (any letter case), then inside every [section]:
+    in TOML a line written below a [table] header such as [gcp_service_account] belongs to that table,
+    so ``st.secrets.get("FRED_API_KEY")`` would miss it. Then the environment."""
+    def _match(mapping):
+        try:
+            for k in list(mapping.keys()):
+                v = mapping.get(k) if hasattr(mapping, "get") else mapping[k]
+                if str(k).upper() == "FRED_API_KEY" and isinstance(v, str) and v.strip():
+                    return v.strip()
+        except Exception:
+            return None
+        return None
+
+    if secrets is not None:
+        key = _match(secrets)
+        if key:
+            return key, "secrets (top level)"
+        try:
+            for name in list(secrets.keys()):
+                sub = secrets.get(name) if hasattr(secrets, "get") else secrets[name]
+                if isinstance(sub, str) or not hasattr(sub, "keys"):
+                    continue
+                key = _match(sub)
+                if key:
+                    return key, f"secrets [{name}] section"
+        except Exception:
+            pass
+    env = os.environ if environ is None else environ
+    key = (env.get("FRED_API_KEY") or "").strip()
+    return (key, "environment") if key else (None, "not found")
+
+
 def _monthly(s: pd.Series) -> pd.Series:
     """Month-end last value, labelled by the first day of the month (the app's monthly index)."""
     m = s.resample("ME").last()
