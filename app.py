@@ -731,7 +731,7 @@ with st.sidebar:
         st.cache_data.clear(); st.rerun()
     st.markdown("<small style='color:#94a3b8'>Data: yfinance · FRED · GCP BigQuery<br>"
                 f"Source: <a href='{SOURCE_REPO_URL}' target='_blank'>github.com/sechan9999/macropulse-alexa-mcp</a><br>"
-                "© 2026 HF Research</small>",
+                "© 2026 OhMyCode LLC</small>",
                 unsafe_allow_html=True)
 
 
