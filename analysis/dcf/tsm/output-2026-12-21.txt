@@ -1,0 +1,33 @@
+TTM rev NT$4944.8bn = $149.3B; CFO 3127.6; capex 1646.9; FCFF 1489.8bn; margin 30.1%
+growth raw 41.1% -> 41.1%; scen delta 12.5%; stub 0.225
+beta raw 1.24 adj 1.161; ERP 4.75%; ke 10.53% kd 3.00% w_e 0.9834 WACC 10.40%
+net cash $78.2B = $15.08/ADR; mcap $1846B; regime probs {'Bear': 0.2, 'Base': 0.5, 'Bull': 0.3}
+BASE $302.88 (-15%); TV share 53%
+growth path: [0.411 0.293 0.209 0.15  0.108 0.079 0.058 0.043 0.032 0.025]
+rev path $B: [211. 272. 329. 379. 420. 453. 479. 499. 516. 528.]
+Bear: $168.70 (-53%)
+Base: $302.88 (-15%)
+Bull: $537.32 (+51%)
+PW (Risk-On {'Bear': 0.2, 'Base': 0.5, 'Bull': 0.3}) $346.38 (-3%)
+reverse DCF: implied year-1 growth 49.0%, implied WACC 9.24%
+g      0.015  0.020  0.025  0.030  0.035
+WACC                                    
+0.084  371.0  388.0  408.0  432.0  460.0
+0.094  322.0  334.0  348.0  364.0  382.0
+0.104  285.0  293.0  303.0  314.0  327.0
+0.114  255.0  261.0  268.0  276.0  285.0
+0.124  231.0  235.0  241.0  247.0  253.0
+FY2025 margin 26.6%; capex-guide margin 23.4%
+check FY2025 margin: $268.85 (-24%)
+check capex at 2026 guide mid (US$62bn): $238.96 (-33%)
+check growth 0% (TTM held, fade from 0): $122.94 (-65%)
+check Q4 guide run-rate base, growth 0: $169.06 (-53%)
+check raw beta 1.24 (no Blume): $289.08 (-19%)
+check beta 1.5: $251.45 (-29%)
+check cash incl. marketable securities: $305.18 (-14%)
+check FX 31.8 (Q4 guide rate): $315.36 (-11%)
+TSM weekly vol (annualized, 99 weeks): 37%
+check growth 45.3% (Jan-Nov 2026 y/y, NT$): $330.20
+for $420: year-1 growth 57.3% or WACC 8.23%
+for $420: FCFF margin 42.4% (TTM 30.1%)
+DCF base per common share NT$2,006; ADR price per common share NT$2,357
