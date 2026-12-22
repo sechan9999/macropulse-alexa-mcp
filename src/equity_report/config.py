@@ -24,7 +24,10 @@ class DCFAssumptions:
     growth_half_life: float | None = 2.0  # years for excess growth (g - terminal) to halve; None -> linear fade.
     #                                     Revenue growth mean-reverts fast (Chan, Karceski & Lakonishok 2003)
     fcf_margin: float | None = None     # None -> trailing-twelve-month FCFF margin, else 3-year average
-    #                                     (FCFF = CFO - CapEx + interest x (1 - tax))
+    #                                     (FCFF = CFO - CapEx + interest x (1 - tax)); an override is held flat
+    margin_fade_years: int | None = 5   # TTM margin below the normalized margin -> linear fade to it by this year
+    #                                     (then flat, incl. terminal value); 0/None -> TTM margin held flat
+    margin_norm_years: int = 5          # normalized margin = median FCFF margin of the last N fiscal years (>= 3)
 
 
 FALLBACK_RISK_FREE = 0.0425

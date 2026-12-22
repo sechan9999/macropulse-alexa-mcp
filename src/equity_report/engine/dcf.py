@@ -10,7 +10,11 @@ LibreOffice recalculation of the workbook reproduces these numbers:
                 halves every `half_life` years, rescaled so year N lands exactly on g
                   g_t = g + (g_high - g) (phi^(t-1) - phi^(N-1)) / (1 - phi^(N-1)),  phi = 0.5^(1/half_life)
                 (half_life None -> linear fade)
-  FCF_t       = revenue_t x FCFF margin,  PV = FCF_t / (1 + WACC)^(t - s)
+  margin path : starts at the TTM FCFF margin m0. When m0 is below the normalized margin m* (median FCFF margin
+                of the last 5 fiscal years, at least 3 needed), e.g. in a capex surge, it fades linearly to m* by
+                year F (default 5) and stays there:  m_t = m* + (m0 - m*) x max(0, 1 - t / F).
+                When m0 >= m* (or a user override is set) the margin is held flat at m0.
+  FCF_t       = revenue_t x m_t,  PV = FCF_t / (1 + WACC)^(t - s)
                 s = years from the base period end to the price date (cash flows already partly elapsed)
   TV          = FCF_N x (1 + g) / (WACC - g),  EV = sum(PV) + TV / (1 + WACC)^(N - s)
   per share   = (EV - net debt) / diluted shares  (shares outstanding x latest diluted/basic weighted-average ratio)
@@ -89,6 +93,25 @@ class DCFInputs:
     price: float
     stub: float = 0.0          # years from the base period end to the price date
     half_life: float | None = None   # growth decay half-life in years; None -> linear fade
+    margin_target: float | None = None   # normalized FCFF margin reached by year margin_fade_years; None -> flat
+    margin_fade_years: float = 0.0
+
+
+def margin_path(m0: float, target: float | None, n: int, fade_years: float) -> np.ndarray:
+    """FCFF margin by projection year: m0 fading linearly to `target` by year `fade_years`, flat after.
+    No target (or fade_years <= 0) -> m0 every year."""
+    t = np.arange(1, n + 1)
+    if target is None or not fade_years or fade_years <= 0:
+        return np.full(n, float(m0))
+    return target + (m0 - target) * np.maximum(0.0, 1 - t / fade_years)
+
+
+def normalized_fcf_margin(fin: pd.DataFrame, years: int = 5, min_years: int = 3) -> tuple[float, list]:
+    """Median FCFF margin of the last `years` fiscal years (needs `min_years`), and the fiscal years used."""
+    m = fin["fcf_margin"].replace([np.inf, -np.inf], np.nan).dropna().iloc[-years:]
+    if len(m) < min_years:
+        return float("nan"), []
+    return float(m.median()), list(m.index)
 
 
 def growth_path(g_high: float, g_term: float, n: int, half_life: float | None = None) -> np.ndarray:
@@ -106,14 +129,15 @@ def value(inp: DCFInputs) -> dict:
         raise ValueError("WACC must exceed terminal growth (terminal value diverges)")
     g = growth_path(inp.growth_high, inp.terminal_growth, inp.years, inp.half_life)
     rev = inp.revenue0 * np.cumprod(1 + g)
-    fcf = rev * inp.fcf_margin
+    margin = margin_path(inp.fcf_margin, inp.margin_target, inp.years, inp.margin_fade_years)
+    fcf = rev * margin
     disc = 1 / (1 + inp.wacc) ** (np.arange(1, inp.years + 1) - inp.stub)
     pv = fcf * disc
     tv = fcf[-1] * (1 + inp.terminal_growth) / (inp.wacc - inp.terminal_growth)
     pv_tv = tv * disc[-1]
     ev = pv.sum() + pv_tv
     ps = (ev - inp.net_debt) / inp.shares
-    return {"growth": g, "revenue": rev, "fcf": fcf, "discount": disc, "pv": pv, "tv": tv, "pv_tv": pv_tv,
+    return {"growth": g, "revenue": rev, "margin": margin, "fcf": fcf, "discount": disc, "pv": pv, "tv": tv, "pv_tv": pv_tv,
             "ev": ev, "equity": ev - inp.net_debt, "per_share": ps, "upside": ps / inp.price - 1,
             "tv_share_of_ev": pv_tv / ev if ev else np.nan}
 
@@ -123,7 +147,8 @@ def implied_growth(inp: DCFInputs) -> float | None:
     def f(g):
         return value(DCFInputs(**{**asdict(inp), "growth_high": g}))["per_share"] - inp.price
     try:
-        return float(brentq(f, -0.5, 3.0)) if inp.fcf_margin > 0 and f(-0.5) < 0 < f(3.0) else None
+        m_end = inp.margin_target if inp.margin_target is not None and inp.margin_fade_years else inp.fcf_margin
+        return float(brentq(f, -0.5, 3.0)) if m_end > 0 and f(-0.5) < 0 < f(3.0) else None
     except ValueError:
         return None
 
@@ -275,13 +300,25 @@ def build(bundle: dict, a: DCFAssumptions | None = None, regime: RegimeOverlay |
         if not np.isclose(g_high, recent_growth):
             notes.append(f"Year-1 growth clipped to {g_high:.0%} from {recent_growth:.1%} ({growth_src}); "
                          "override it if the data supports more.")
+    m_norm, norm_years = normalized_fcf_margin(fin, a.margin_norm_years)
+    norm_txt = (f"median FY{norm_years[0]}-FY{norm_years[-1]} FCFF margin" if norm_years else None)
+    target, fade = None, 0.0
     if a.fcf_margin is not None:
         margin, margin_src = a.fcf_margin, "user input"
     elif np.isfinite(ttm_margin):
         margin, margin_src = float(ttm_margin), f"trailing-twelve-month FCFF margin to {base_end}"
+        if a.margin_fade_years and np.isfinite(m_norm) and m_norm > margin:
+            # TTM below the multi-year norm (capex surge, one-off cash drain): a flat TTM margin would carry the
+            # trough into all 10 years and the terminal value (GOOGL Dec 2026: TTM 4.7% vs 18-26% in FY21-25).
+            target, fade = m_norm, float(a.margin_fade_years)
+            margin_src += f", fading linearly to {m_norm:.1%} ({norm_txt}) by year {fade:g}"
+            notes.append(f"FCFF margin: the TTM margin {margin:.1%} is below the {norm_txt} of {m_norm:.1%} "
+                         f"(e.g. a capex surge), so it fades linearly to {m_norm:.1%} by year {fade:g} and stays there "
+                         "through the terminal value. Override the margin to hold one margin flat (in the Excel "
+                         "model, set the normalized margin equal to the FCFF margin).")
     else:
         margin, margin_src = float(fin["fcf_margin"].dropna().iloc[-3:].mean()), "3-year average FCFF margin"
-    if margin <= 0:
+    if margin <= 0 and target is None:
         notes.append("FCFF margin is <= 0 (heavy capex cycle or losses): DCF is low-confidence; "
                      "lean on the relative-value bands.")
     as_of = pd.Timestamp(bundle.get("as_of") or px.index[-1])
@@ -315,7 +352,7 @@ def build(bundle: dict, a: DCFAssumptions | None = None, regime: RegimeOverlay |
     wacc = w_e * ke + (1 - w_e) * kd_after
 
     inp = DCFInputs(base_rev, margin, g_high, a.terminal_growth, wacc, a.projection_years,
-                    debt - cash, shares_d, price, stub, a.growth_half_life)
+                    debt - cash, shares_d, price, stub, a.growth_half_life, target, fade)
     base = value(inp)
     if base["tv_share_of_ev"] > 0.8:
         notes.append(f"Terminal value is {base['tv_share_of_ev']:.0%} of EV: highly sensitive to WACC and g.")
@@ -329,7 +366,9 @@ def build(bundle: dict, a: DCFAssumptions | None = None, regime: RegimeOverlay |
     for k, s0 in SCENARIO_SHIFTS.items():
         s = {**s0, "d_growth": s0["d_growth"] * dg}
         v = value(DCFInputs(**{**asdict(inp), "growth_high": g_high + s["d_growth"],
-                               "fcf_margin": margin * s["margin_mult"], "wacc": wacc + s["d_wacc"]}))
+                               "fcf_margin": margin * s["margin_mult"],
+                               "margin_target": None if target is None else target * s["margin_mult"],
+                               "wacc": wacc + s["d_wacc"]}))
         scen[k] = {"per_share": float(v["per_share"]), "upside": float(v["upside"]), "prob": ov.probs[k], **s}
     expected = sum(s["per_share"] * s["prob"] for s in scen.values())
     neutral_expected = sum(s["per_share"] * p for s, p in zip(scen.values(), (0.25, 0.5, 0.25)))
@@ -374,6 +413,9 @@ def build(bundle: dict, a: DCFAssumptions | None = None, regime: RegimeOverlay |
                         "cost_of_equity": ke, "cost_of_debt_used": kd, "cost_of_debt_after_tax": kd_after,
                         "weight_equity": w_e, "wacc": wacc, "growth_high_used": g_high, "growth_source": growth_src,
                         "revenue_cagr_hist": float(cagr), "fcf_margin_used": margin, "fcf_margin_source": margin_src,
+                        "fcf_margin_target": target, "fcf_margin_fade_years": fade,
+                        "fcf_margin_normalized": m_norm if np.isfinite(m_norm) else None,
+                        "fcf_margin_norm_years": [str(y) for y in norm_years],
                         "base_period": base_label, "base_period_end": base_end, "base_revenue": base_rev,
                         "stub_years": stub, "balance_sheet_date": bs_date, "dilution_factor": dil,
                         "dilution_period": bundle.get("dilution_period"), "shares_basic": shares,

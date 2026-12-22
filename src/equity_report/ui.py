@@ -137,7 +137,7 @@ def render_tab(st, components, macro_df=None, drift_df=None) -> None:
         b1, b2, b3 = st.columns(3)
         g1_ov = b1.number_input("Year-1 revenue growth (blank = latest 10-Q year-to-date)", -0.5, 3.0, None, 0.01,
                                 format="%.3f", key="er_g1", placeholder="auto")
-        m_ov = b2.number_input("FCFF margin (blank = trailing twelve months)", -0.5, 0.9, None, 0.01,
+        m_ov = b2.number_input("FCFF margin (blank = TTM, fading to the 5-year median if lower)", -0.5, 0.9, None, 0.01,
                                format="%.3f", key="er_margin", placeholder="auto")
         beta_ov = b3.number_input("Beta (blank = regression, Blume-adjusted)", 0.0, 4.0, None, 0.05,
                                   format="%.2f", key="er_beta", placeholder="auto")
@@ -182,7 +182,9 @@ def render_tab(st, components, macro_df=None, drift_df=None) -> None:
                 f"bear {s['macro_regime']['probs']['Bear']:.0%} / bull {s['macro_regime']['probs']['Bull']:.0%}")
     if s.get("implied_growth_year1") is not None:
         st.caption(f"Base {s['base_period']} · year-1 growth {s['growth_year1'] * 100:.1f}% · FCFF margin "
-                   f"{s['fcf_margin'] * 100:.1f}% · **reverse DCF: the price implies {s['implied_growth_year1'] * 100:.1f}% "
+                   f"{s['fcf_margin'] * 100:.1f}%"
+                   + (f" → {s['fcf_margin_target'] * 100:.1f}% by year {s.get('fcf_margin_fade_years') or 5:g}" if s.get("fcf_margin_target") is not None else "")
+                   + f" · **reverse DCF: the price implies {s['implied_growth_year1'] * 100:.1f}% "
                    "year-1 growth**" + ("" if s.get("scenarios_bracket_price", True)
                                         else " · the bear–bull range does not contain the price, so valuation has half weight in the rating"))
     for issue in res["issues"]:
