@@ -32,7 +32,17 @@ Built with **Streamlit**, **Plotly**, **yfinance**, **FRED**, **SEC EDGAR**, **s
 * **GitHub Repository (source)**: [https://github.com/sechan9999/macropulse-alexa-mcp](https://github.com/sechan9999/macropulse-alexa-mcp)
 * **Deploy mirror for Streamlit Cloud**: [https://github.com/sechan9999/hf-macro-dashboard](https://github.com/sechan9999/hf-macro-dashboard) (read-only; synced from the source repo)
 
-> **Where to make changes:** open PRs in [macropulse-alexa-mcp](https://github.com/sechan9999/macropulse-alexa-mcp). Every push to its `main` is mirrored into `hf-macro-dashboard` (the repo Streamlit Cloud deploys) by `.github/workflows/sync-hf-dashboard.yml` — one-way, `signals/` and `.github/workflows/` excluded (the push token has no `workflow` scope), so code edited directly in `hf-macro-dashboard` is overwritten on the next sync. Needs the Actions secret `HF_DASHBOARD_PUSH_TOKEN` (fine-grained PAT, Contents: read & write on `hf-macro-dashboard`).
+> **Where to make changes:** open PRs in [macropulse-alexa-mcp](https://github.com/sechan9999/macropulse-alexa-mcp). Every push to its `main` is mirrored into `hf-macro-dashboard` (the repo Streamlit Cloud deploys) by `.github/workflows/sync-hf-dashboard.yml` — one-way, `signals/` and `.github/workflows/` excluded, so code edited directly in `hf-macro-dashboard` is overwritten on the next sync.
+
+### Deploy-mirror sync token (`HF_DASHBOARD_PUSH_TOKEN`)
+
+The sync workflow pushes to a *different* repository, which the built-in `GITHUB_TOKEN` cannot do, so it authenticates with a fine-grained personal access token:
+
+* **Purpose**: check out and push to `sechan9999/hf-macro-dashboard` in `.github/workflows/sync-hf-dashboard.yml`. Nothing else uses it — the app and MCP server never call the GitHub API, and the other workflows (daily signals, validation) push only to this repo with the built-in token.
+* **Permissions**: repository access limited to `hf-macro-dashboard` only, **Contents: Read and write**. No `workflow` scope (deliberate — that is why `.github/workflows/` is excluded from the mirror).
+* **Stored as**: the Actions secret `HF_DASHBOARD_PUSH_TOKEN` in **this** repo (Settings → Secrets and variables → Actions). It is not in Streamlit secrets or Cloud Run environment variables.
+* **If it expires**: the sync workflow fails — at the "Check the push token is configured" step if the secret is missing, or at the `hf-macro-dashboard` checkout step with an authentication error if the token has expired. There is no fallback. The deployed Streamlit app keeps running on the last synced code, but merges to `main` stop reaching it; the daily signal bot and the Cloud Run MCP server are unaffected.
+* **Renewal**: fine-grained tokens do not auto-renew. Before expiry, regenerate the token (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens) keeping the same repository and Contents permission, then update the `HF_DASHBOARD_PUSH_TOKEN` secret value in this repo. Verify by running the "Sync to hf-macro-dashboard" workflow manually (Actions → Run workflow) or pushing to `main` and checking the run succeeds. The expiry date lives only on the GitHub token settings page — check it there when renewing and note it in your calendar.
 
 
 ---
