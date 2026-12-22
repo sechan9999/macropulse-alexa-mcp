@@ -234,6 +234,8 @@ def build(rep: Report, *, theme: str | None = None, offline: bool = False) -> st
     issues = "".join(f"<p class='note'>Data check: {html.escape(n)}</p>" for n in rep.issues)
     banner = ('<div class="banner">SYNTHETIC DEMO DATA — not a real company.</div>' if c["synthetic_data"] else "")
     theme_attr = f' data-theme="{theme}"' if theme in ("light", "dark") else ""
+    margin_fade = (f" → {v['fcf_margin_target']:.1%} by year {v['fcf_margin_fade_years']:g}"
+                   if v.get("fcf_margin_target") is not None else "")
     page = f"""<!doctype html><html lang="en"{theme_attr}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(c['ticker'])} Equity Report</title>
 <style>{CSS}</style>{pjs}</head><body><div class="wrap">
@@ -256,7 +258,7 @@ def build(rep: Report, *, theme: str | None = None, offline: bool = False) -> st
 <p class="note">Bear: year-1 growth −{-v['scenarios']['Bear']['d_growth'] * 100:.1f}pp, FCFF margin ×0.8, WACC +1pp · Bull: the
 reverse. Inputs: base {html.escape(str(v['base_period']))}, risk-free {v['risk_free']:.2%} ({html.escape(v['risk_free_source'])}),
 ERP {v['erp_used']:.2%}, year-1 growth {v['growth_high']:.1%} ({html.escape(str(v['growth_source']))}) → {v['terminal_growth']:.1%}
-by year {v['projection_years']}, FCFF margin {v['fcf_margin']:.1%}, terminal value {v['tv_share_of_ev']:.0%} of EV.
+by year {v['projection_years']}, FCFF margin {v['fcf_margin']:.1%}{margin_fade}, terminal value {v['tv_share_of_ev']:.0%} of EV.
 <b>Reverse DCF:</b> the price implies year-1 growth {f"{v['implied_growth']:.1%}" if v.get('implied_growth') is not None else 'n/a'}
 or a WACC of {f"{v['implied_wacc']:.2%}" if v.get('implied_wacc') is not None else 'n/a'}.</p>{notes}{issues}</div></div></section>
 {_fomc(val, price)}

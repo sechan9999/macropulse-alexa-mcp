@@ -40,6 +40,17 @@ FIN_ROWS = [("revenue", "Revenue"), ("operating_income", "Operating income"), ("
             ("dividends", "Dividends paid")]
 
 
+
+def _margin_fml(mult: str, t_ref: str) -> str:
+    """Excel FCFF margin for year t (= dcf.margin_path): B29 fading linearly to B41 by year B42, x mult."""
+    return (f"{mult}*(Assumptions!$B$41+(Assumptions!$B$29-Assumptions!$B$41)"
+            f"*MAX(0,1-{t_ref}/Assumptions!$B$42))")
+
+
+def _norm_note(A: dict) -> str:
+    yrs = A.get("fcf_margin_norm_years") or []
+    return f"median FCFF margin FY{yrs[0]}-FY{yrs[-1]}" if yrs else "multi-year median FCFF margin"
+
 def _f(color=BLACK, bold=False, size=10):
     return Font(name=FONT, color=color, bold=bold, size=size)
 
@@ -224,6 +235,14 @@ def build(rep: Report, chart_png: bytes | None = None) -> bytes:
           if A.get("dilution_period") else "no diluted share count in the filings: 1.0")),
         (40, "Diluted shares", "=B9*B39", "#,##0", BLACK, False,
          "used for every per-share value; market cap and WACC weights use basic shares (B9)"),
+        (41, "Normalized FCFF margin", A["fcf_margin_target"] if A.get("fcf_margin_target") is not None else "=B29",
+         F_PCT, BLUE, True,
+         (f"{_norm_note(A)}; the FCFF margin (B29) fades linearly to this by year B42, then stays flat"
+          if A.get("fcf_margin_target") is not None
+          else "= B29: margin held flat (TTM not below the multi-year median, or overridden)"
+          + (f"; {_norm_note(A)} is {A['fcf_margin_normalized']:.1%}" if A.get("fcf_margin_normalized") is not None else ""))),
+        (42, "Margin fade years", A.get("fcf_margin_fade_years") or 1, "0", BLUE, True,
+         "year by which B29 reaches B41: margin_t = B41 + (B29 - B41) x MAX(0, 1 - t / B42)"),
     ]
     for r, label, v, fmt, color, key, note in rows:
         wa.cell(row=r, column=1, value=label).font = _f()
@@ -251,7 +270,7 @@ def build(rep: Report, chart_png: bytes | None = None) -> bytes:
         _put(wd, f"{c}5", i + 1, "0", BLUE)
         _put(wd, f"{c}6", _growth_fml("Assumptions!$B$27", f"{c}5", N, HL), F_PCT)
         _put(wd, f"{c}7", f"={p}7*(1+{c}6)", F_M)
-        _put(wd, f"{c}8", f"={c}7*Assumptions!$B$29", F_M)
+        _put(wd, f"{c}8", f"={c}7*{_margin_fml('1', f'{c}5')}", F_M)
         _put(wd, f"{c}9", f"=1/(1+Assumptions!$B$25)^{c}11", "0.0000")
         _put(wd, f"{c}10", f"={c}8*{c}9", F_M)
         _put(wd, f"{c}11", f"={c}5-Assumptions!$B$36", "0.000")
@@ -331,7 +350,7 @@ def build(rep: Report, chart_png: bytes | None = None) -> bytes:
     _title(wsc, f"Scenarios — probabilities set by the MacroPulse regime ({rg['regime']})",
            "Edit the blue deltas / probabilities; the expected value is probability-weighted")
     _hdr(wsc, 4, ["Scenario", "Growth delta", "FCF margin x", "WACC delta", "Probability", "Year-1 growth",
-                  "FCF margin", "WACC", "Value / share ($)", "vs. price"])
+                  "Start FCF margin", "WACC", "Value / share ($)", "vs. price"])
     blk = 10
     for i, (nm, s) in enumerate(val["scenarios"].items()):
         r = 5 + i
@@ -350,7 +369,7 @@ def build(rep: Report, chart_png: bytes | None = None) -> bytes:
             _put(wsc, f"{c}{b0}", k + 1, "0")
             _put(wsc, f"{c}{b0 + 1}", _growth_fml(f"$F${r}", f"{c}{b0}", N, HL), F_PCT)
             _put(wsc, f"{c}{b0 + 2}", f"={p}{b0 + 2}*(1+{c}{b0 + 1})", F_M)
-            _put(wsc, f"{c}{b0 + 3}", f"={c}{b0 + 2}*$G${r}", F_M)
+            _put(wsc, f"{c}{b0 + 3}", f"={c}{b0 + 2}*{_margin_fml(f'$C${r}', f'{c}{b0}')}", F_M)
             _put(wsc, f"{c}{b0 + 4}", f"={c}{b0 + 3}/(1+$H${r})^({c}{b0}-Assumptions!$B$36)", F_M)
         lk = L(2 + N)
         ev = (f"SUM(C{b0 + 4}:{lk}{b0 + 4})+{lk}{b0 + 3}*(1+Assumptions!$B$28)/($H${r}-Assumptions!$B$28)"
