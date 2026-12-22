@@ -1,7 +1,7 @@
 ---
 name: macropulse-alexa
 description: Institutional hedge fund macro intelligence, quantitative risk simulations, and volatility breakout alerts over Model Context Protocol (MCP) and Streamable HTTP.
-author: MacroPulse Team
+author: OhMyCode LLC
 version: 1.0.0
 category: Financial Intelligence & Productivity
 transports:

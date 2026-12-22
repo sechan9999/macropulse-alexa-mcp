@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "displayName": "MacroPulse Institutional Desk",
   "description": "Fire TV Companion application for MacroPulse macroeconomic intelligence and FOMC shock testing.",
-  "author": "MacroPulse Quantitative Systems",
+  "author": "OhMyCode LLC",
   "main": "index.html",
   "firetv": {
     "min_sdk_version": 25,
