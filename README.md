@@ -364,4 +364,4 @@ Distributed under the **MIT License**. See `LICENSE` for more information.
 
 ---
 
-*© 2026 HF Research & Antigravity AI — Built for macro research and quantitative finance education. Informational only; not investment advice.*
+*© 2026 OhMyCode LLC — Built for macro research and quantitative finance education. Informational only; not investment advice.*
