@@ -1,21 +1,21 @@
 ⚡ Macropulse Quant Signals — Daily Recommendation (참고용, 매매 지시 아님)
 
-🟢 BUY 후보 (1)
-  · CVX    $214.60  score +25  [Elevated]
-      50일선 위에서 거래 중 (단기 우위) · MACD 히스토그램 확대 (상승 모멘텀 가속)
+🟢 BUY 후보 (2)
+  · CVX    $215.87  score +17  [Extreme]
+      50일선 위에서 거래 중 (단기 우위) · MACD 히스토그램 확대 (상승 모멘텀 가속) · 평균 대비 1.6배 거래량 동반 상승 · 변동성 극단적으로 높음 — 방향성 신호 아니면 확신도 하향 조정
+  · XOM    $163.73  score +15  [Elevated]
+      50일선 아래에서 거래 중 (단기 열위) · MACD 히스토그램 확대 (상승 모멘텀 가속) · 평균 대비 1.6배 거래량 동반 상승
 
-🔴 SELL 후보 (6)
-  · GLD    $327.79  score -25  [Normal]
+🔴 SELL 후보 (5)
+  · GLD    $326.88  score -25  [Normal]
       역배열 하락추세 (가격<20<50<200일선)
-  · NVDA   $134.38  score -25  [Elevated]
+  · IWM    $259.94  score -25  [Normal]
       역배열 하락추세 (가격<20<50<200일선)
-  · TLT    $77.94  score -25  [Normal]
-      역배열 하락추세 (가격<20<50<200일선) · MACD 히스토그램 확대 (하락 모멘텀 가속) · RSI 18 과매도 구간
-  · GOOGL  $279.54  score -25  [Normal]
+  · GOOGL  $281.25  score -25  [Normal]
       역배열 하락추세 (가격<20<50<200일선)
-  · JPM    $305.00  score -25  [Normal]
+  · JPM    $305.29  score -25  [Normal]
       역배열 하락추세 (가격<20<50<200일선)
-  · UNH    $348.80  score -25  [Low (squeeze)]
-      역배열 하락추세 (가격<20<50<200일선)
+  · TLT    $77.79  score -35  [Normal]
+      역배열 하락추세 (가격<20<50<200일선) · MACD 히스토그램 확대 (하락 모멘텀 가속) · RSI 17 과매도 구간 · 평균 대비 1.7배 거래량 동반 하락
 
 ※ 추천과 근거만 제공하며, 실제 주문은 본인이 직접 판단·실행하세요.
